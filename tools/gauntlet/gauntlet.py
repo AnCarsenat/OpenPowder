@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Runs every check a change has to pass before it is merged. See CONTRIBUTING.md.
+
+    tools/gauntlet/gauntlet.py                 run everything once
+    tools/gauntlet/gauntlet.py --loop          run again after every change to the source until all checks pass
+    tools/gauntlet/gauntlet.py --only pixels   run some checks only (comma separated); --list names them
+
+The game is compared with a build of the official commit named in reference_commit, which is built on first
+use. Nothing touches your saves or settings: each check runs in its own folder, without a window or network.
+Linux only. Needs meson, ninja, git, a C compiler and what the game itself needs.
+"""
+import argparse, concurrent.futures, json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+TESTS = HERE / "tests"
+SLOWDOWN_LIMIT = 1.10
+# also in the official source
+KNOWN_WARNINGS = re.compile(r"src/common/OurVariant\.h:.*-Wmaybe-uninitialized")
+
+
+class Failed(Exception):
+    pass
+
+
+def sh(*cmd, cwd=ROOT, check=True):
+    r = subprocess.run([str(c) for c in cmd], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    if check and r.returncode:
+        raise Failed(f"{' '.join(map(str, cmd))}\n" + "\n".join(r.stdout.splitlines()[-25:]))
+    return r.stdout
+
+
+class Gauntlet:
+    def __init__(self, args):
+        self.args = args
+        self.work = Path(args.work).resolve()
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.meson = args.meson
+        self.shim = self.work / "input_shim.so"
+
+    # --- building
+
+    def configure(self, source, build, *options):
+        if not (build / "build.ninja").exists():
+            # The optimisation level of official releases. It has to be the same for both games: with
+            # -ffast-math another level rounds differently, and every comparison would fail.
+            sh(*self.meson.split(), "setup", build, source, "-Dbuildtype=debugoptimized", *options)
+
+    def ninja(self, build):
+        return sh("nice", "ninja", "-C", build, f"-j{self.args.jobs}")
+
+    def build_shim(self):
+        sh("cc", "-O1", "-shared", "-fPIC", HERE / "input_shim.c", "-o", self.shim, "-ldl")
+
+    def build_reference(self):
+        commit = (HERE / "reference_commit").read_text().strip()
+        source = self.work / f"reference-{commit[:12]}"
+        self.reference = source / "build" / "powder"
+        if self.reference.exists():
+            return
+        if not source.exists():
+            if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
+                raise Failed(f"commit {commit} is missing, fetch the whole history first")
+            partial = source.with_suffix(".partial")
+            shutil.rmtree(partial, ignore_errors=True)
+            partial.mkdir()
+            archive = subprocess.Popen(["git", "archive", commit], cwd=ROOT, stdout=subprocess.PIPE)
+            subprocess.run(["tar", "x", "-C", partial], stdin=archive.stdout, check=True)
+            if archive.wait():
+                raise Failed("git archive failed")
+            partial.rename(source)
+        self.configure(source, source / "build")
+        self.ninja(source / "build")
+
+    def build(self):
+        build = self.work / "build"
+        self.configure(ROOT, build)
+        # Compiler warnings only show up when a file is compiled, so remember them until it is compiled again.
+        log = self.ninja(build)
+        self.game = build / "openpowder"
+        known = self.work / "warnings.json"
+        warnings = json.loads(known.read_text()) if known.exists() else {}
+        for compiled in re.findall(r"Compiling C\+\+ object \S*?/(src_\S+)\.o", log):
+            warnings.pop(compiled, None)
+        current = None
+        for line in log.splitlines():
+            if m := re.search(r"Compiling C\+\+ object \S*?/(src_\S+)\.o", line):
+                current = m[1]
+            elif re.search(r"src/\S+: warning:", line) and "subprojects/" not in line and not KNOWN_WARNINGS.search(line) and current:
+                warnings.setdefault(current, []).append(line.strip())
+        known.write_text(json.dumps(warnings))
+        found = sorted({w for ws in warnings.values() for w in ws})
+        if found:
+            raise Failed("compiler warnings:\n" + "\n".join(found[:20]))
+
+    def build_sanitized(self):
+        build = self.work / "build-sanitized"
+        flags = "-fsanitize=bounds"
+        self.configure(ROOT, build, f"-Dcpp_args={flags}", f"-Dcpp_link_args={flags}")
+        self.ninja(build)
+        self.sanitized = build / "openpowder"
+
+    # --- running the game
+
+    def run(self, name, game, lua, script="wait 100000\n", files={}, prefs={}, timeout=100, **env):
+        folder = self.work / "runs" / name
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        shutil.copy(TESTS / lua, folder / "autorun.lua")
+        for path, source in files.items():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(source, folder / path)
+        (folder / "input").write_text(script)
+        # an existing preferences file keeps the first run dialog away
+        (folder / "powder.pref").write_text(json.dumps({"LuaHookTimeout": 60000, **prefs}))
+        environment = {
+            **os.environ, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "SDL_RENDER_DRIVER": "software",
+            "SHIM_SCRIPT": str(folder / "input"), "LD_PRELOAD": str(self.shim), **{k: str(v) for k, v in env.items()},
+        }
+        try:
+            r = subprocess.run([game, f"ddir:{folder}", "disable-network"], cwd=folder, env=environment, timeout=timeout,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        except subprocess.TimeoutExpired:
+            raise Failed(f"{name}: still running after {timeout} s, see {folder}")
+        (folder / "output").write_text(r.stdout)
+        if r.returncode:
+            raise Failed(f"{name}: exit code {r.returncode}, see {folder}/output\n" + "\n".join(r.stdout.splitlines()[-10:]))
+        if m := re.search(r".*(runtime error|autorun\.lua:\d+:).*", r.stdout):
+            raise Failed(f"{name}: {m[0]}")
+        return r.stdout.splitlines(), folder
+
+    def pair(self, name, lua, **kwargs):
+        """Run the same thing in the official game and in this one."""
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            a = pool.submit(self.run, name + "-reference", self.reference, lua, **kwargs)
+            b = pool.submit(self.run, name, self.game, lua, **kwargs)
+            return a.result(), b.result()
+
+    @staticmethod
+    def same(what, a, b):
+        if not a:
+            raise Failed(f"{what}: the official game printed nothing to compare with")
+        for i, (x, y) in enumerate(zip(a, b)):
+            if x != y:
+                raise Failed(f"{what} differs from the official game, first at line {i + 1}\n  official: {x}\n  this:     {y}")
+        if len(a) != len(b):
+            raise Failed(f"{what}: {len(a)} lines in the official game, {len(b)} here")
+
+    # --- checks
+
+    def check_source(self):
+        """rules for the source itself"""
+        problems = []
+        base = sh("git", "merge-base", "HEAD", self.args.base, check=False).strip()
+        if re.fullmatch(r"[0-9a-f]{40}", base):
+            diff = sh("git", "diff", "--check", base, "--", "src", "tools", check=False).strip()
+            if diff:
+                problems.append("whitespace errors:\n" + diff)
+        # The size of a simulation is only known at run time.
+        fixed = re.compile(r"(?<![\w.:])(XRES|YRES|XCELLS|YCELLS|NCELL|NPART|CELLS|RES)\b")
+        allowed = re.compile(r"== CELLS\b|<XCELLS, YCELLS>")
+        for path in [*ROOT.glob("src/simulation/**/*.cpp"), ROOT / "src/graphics/Renderer.cpp"]:
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                code = allowed.sub("", line.split("//")[0])
+                if fixed.search(code):
+                    problems.append(f"{path.relative_to(ROOT)}:{n}: use the size of the simulation (sim->xres and so on), not the fixed official one: {line.strip()}")
+        # Shortcuts belong in the table of key bindings so that they can be changed.
+        view = (ROOT / "src/gui/game/GameView.cpp").read_text()
+        body = view[view.index("void GameView::OnKeyPress("):]
+        body = body[:body.index("\n}\n")]
+        if re.search(r"case SDL_SCANCODE_[A-Z]:|case SDL_SCANCODE_F\d+:", body):
+            problems.append("src/gui/game/GameView.cpp: OnKeyPress has a fixed shortcut, add it to KeyBindings.cpp instead")
+        if problems:
+            raise Failed("\n".join(problems[:20]))
+
+    def check_simulation(self):
+        """particles, air and heat are bit for bit those of the official game"""
+        def one(edge):
+            (a, _), (b, _) = self.pair(f"simulation-{edge}", "simulation.lua", T_EDGE=edge)
+            self.same(f"simulation (edge mode {edge})", [l for l in a if l.startswith("f=")], [l for l in b if l.startswith("f=")])
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            list(pool.map(one, range(3)))
+
+    def check_gravity(self):
+        """Newtonian gravity matches the official game"""
+        (a, _), (b, _) = self.pair("gravity", "gravity.lua")
+        a, b = ([[float(v) for v in l.split()[1:]] for l in o if l.startswith("F ")] for o in (a, b))
+        if not a or len(a) != len(b):
+            raise Failed(f"{len(a)} cells in the official game, {len(b)} here")
+        worst = max(abs(x - y) for p, q in zip(a, b) for x, y in zip(p, q))
+        if worst > 1e-5: # FFTW may choose another algorithm each time, which rounds differently
+            raise Failed(f"field differs by up to {worst}")
+
+    def check_pixels(self):
+        """unzoomed picture is that of the official game"""
+        (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text())
+        for shot in sorted(a.glob("*.ppm")):
+            if shot.read_bytes() != (b / shot.name).read_bytes():
+                raise Failed(f"compare {shot} with {b / shot.name}")
+
+    def check_shortcuts(self):
+        """default shortcuts do what they do in the official game"""
+        (a, _), (b, _) = self.pair("shortcuts", "shortcuts.lua", script=(TESTS / "shortcuts.input").read_text())
+        keep = re.compile(r"^(press|zoom=|grav=)")
+        self.same("shortcuts", [l for l in a if keep.match(l)], [l for l in b if keep.match(l)])
+
+    def expect(self, name, prefix, **kwargs):
+        out, _ = self.run(name, self.game, name + ".lua", script=(TESTS / (name + ".input")).read_text(), **kwargs)
+        got = [l for l in out if l.startswith(prefix)]
+        expected = TESTS / (name + ".expected")
+        if self.args.accept:
+            expected.write_text("\n".join(got) + "\n")
+        want = expected.read_text().splitlines()
+        if got != want:
+            i = next((i for i, (x, y) in enumerate(zip(want, got)) if x != y), min(len(want), len(got)))
+            raise Failed(f"{name}: line {i + 1} is not as in {expected.name}\n  expected: {(want + ['nothing'])[i]}\n  got:      {(got + ['nothing'])[i]}")
+
+    def check_azerty(self):
+        """shortcuts follow the letters printed on an AZERTY keyboard"""
+        self.expect("azerty", ("press", "zoom="), SHIM_AZERTY=1)
+
+    def check_zoom(self):
+        """camera and drawing while zoomed in"""
+        self.expect("zoom", "cam=")
+
+    def check_saves(self):
+        """saves go both ways between this and the official game"""
+        (a, fa), (b, fb) = self.pair("save-write", "save_write.lua")
+        name = lambda out, kind: next((l.split()[1] for l in out if l.startswith(kind + " ")), "") + ".stm"
+        theirs, ours, large = fa / "stamps" / name(a, "STAMP"), fb / "stamps" / name(b, "STAMP"), fb / "stamps" / name(b, "BIG")
+        for label, game, first in ("official game", self.reference, ours), ("this game", self.game, theirs):
+            out, _ = self.run("save-read-" + label.split()[0], game, "save_read.lua", files={"stamps/aaaaaaaa00.stm": first, "stamps/bbbbbbbb00.stm": large}, T_S="aaaaaaaa00", T_G="bbbbbbbb00")
+            opened = [l for l in out if l.startswith("OPEN")]
+            if len(opened) != 2 or not opened[0].endswith("parts=120 wall=8"):
+                raise Failed(f"{label} did not load the save of the other: {opened}")
+            if game == self.reference and "invalid size" not in opened[1]:
+                raise Failed(f"official game should refuse a large save politely: {opened[1]}")
+
+    def large(self, name, game, frames):
+        def one(edge):
+            out, _ = self.run(f"{name}-{edge}", game, "large_world.lua", T_EDGE=edge, T_N=frames)
+            bad = [l for l in out if l.startswith("FAIL")]
+            if bad or not any(l.startswith("PASS ran") for l in out):
+                raise Failed(f"{name}, edge mode {edge}: " + ("; ".join(bad[:5]) or "did not finish"))
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            list(pool.map(one, (0, 2)))
+
+    def check_large_world(self):
+        """large world: edges, saves, undo, every element"""
+        self.large("large", self.game, 100)
+
+    def check_bounds(self):
+        """the same with array bounds checked"""
+        self.large("bounds", self.sanitized, 40)
+
+    def check_speed(self):
+        """not more than 10% slower than the official game"""
+        def measure(game):
+            out, _ = self.run("speed", game, "speed.lua")
+            return float(next(l for l in out if l.startswith("perf")).split()[-1])
+        times = {self.reference: [], self.game: []}
+        for _ in range(4): # alternate so that a busy moment does not only hit one of them
+            for game in times:
+                times[game].append(measure(game))
+        official, this = (min(t) for t in times.values())
+        self.note = f"{this:.1f} ms per frame, official game {official:.1f}"
+        if this > official * SLOWDOWN_LIMIT:
+            raise Failed(self.note)
+
+    # --- the gauntlet itself
+
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom saves large_world bounds".split()
+
+    def step(self, name, function):
+        start = time.time()
+        self.note = ""
+        try:
+            function()
+            print(f"PASS  {name:<12} {time.time() - start:5.1f} s  {self.note if name == 'speed' else (function.__doc__ or '')}", flush=True)
+            return True
+        except (Failed, subprocess.CalledProcessError, OSError, StopIteration, ValueError) as e:
+            print(f"FAIL  {name:<12} {time.time() - start:5.1f} s\n" + "\n".join("      " + l for l in str(e).splitlines()), flush=True)
+            return False
+
+    def once(self):
+        want = self.args.only.split(",") if self.args.only else ["source", *self.PARALLEL, "speed"]
+        ok = "source" not in want or self.step("source", self.check_source)
+        if want == ["source"]:
+            return ok
+        ok = self.step("shim", self.build_shim) and self.step("reference", self.build_reference) and self.step("build", self.build) and ok
+        if not getattr(self, "game", None) or not getattr(self, "reference", None):
+            return False
+        if "bounds" in want and not self.step("sanitized", self.build_sanitized):
+            return False
+        with concurrent.futures.ThreadPoolExecutor(max(1, self.args.jobs // 3)) as pool:
+            ok = all(list(pool.map(lambda n: self.step(n, getattr(self, "check_" + n)), [n for n in self.PARALLEL if n in want]))) and ok
+        if "speed" in want: # alone, or the numbers mean nothing
+            ok = self.step("speed", self.check_speed) and ok
+        return ok
+
+    def state(self):
+        return {p: p.stat().st_mtime_ns for d in ("src", "tools") for p in (ROOT / d).rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--loop", action="store_true", help="after a failure wait for a change and run again, until everything passes")
+    parser.add_argument("--only", help="checks to run, comma separated")
+    parser.add_argument("--list", action="store_true", help="list the checks")
+    parser.add_argument("--accept", action="store_true", help="store what azerty and zoom print now as the expected result; review the difference before committing it")
+    parser.add_argument("--base", default="origin/master", help="branch to compare whitespace with")
+    parser.add_argument("--work", default=ROOT / "build-gauntlet", help="folder for builds and results")
+    parser.add_argument("--meson", default=os.environ.get("MESON", "meson"), help="how to run meson")
+    parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    args = parser.parse_args()
+    names = ["source", *Gauntlet.PARALLEL, "speed"]
+    if args.list:
+        for n in names:
+            print(f"{n:<12} {getattr(Gauntlet, 'check_' + n).__doc__}")
+        return 0
+    if args.only and (unknown := set(args.only.split(",")) - set(names)):
+        parser.error("unknown checks: " + ", ".join(sorted(unknown)))
+    gauntlet = Gauntlet(args)
+    while True:
+        before = gauntlet.state()
+        ok = gauntlet.once()
+        print("All checks passed." if ok else "Some checks failed.", flush=True)
+        if ok or not args.loop:
+            return 0 if ok else 1
+        print("Waiting for a change...", flush=True)
+        while gauntlet.state() == before:
+            time.sleep(1)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

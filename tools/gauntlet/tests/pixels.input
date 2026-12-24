@@ -1,0 +1,15 @@
+wait 10
+move 300 300
+key F1
+wait 220
+shot a.ppm
+key 1
+wait 220
+shot b.ppm
+key 5
+wait 220
+shot c.ppm
+key Z
+wait 4
+shot d.ppm
+quit

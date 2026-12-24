@@ -1,0 +1,39 @@
+wait 10
+key F1
+move 100 100
+mod alt
+wheel 1
+wheel 1
+wheel 1
+wheel 1
+mod none
+wait 3
+mdown 1
+mup 1
+wait 3
+mod shift
+mdown 1
+move 140 100
+mup 1
+mod none
+wait 3
+mod ctrl
+move 120 120
+mdown 1
+move 132 132
+wait 4
+wait 3
+mup 1
+mod none
+wait 3
+mod alt
+mdown 3
+move 60 60
+mup 3
+mod none
+key Right ctrl
+wait 60
+key PageDown
+key Home
+wait 5
+quit
