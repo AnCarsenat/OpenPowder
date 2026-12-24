@@ -246,18 +246,22 @@ class Gauntlet:
             if game == self.reference and "invalid size" not in opened[1]:
                 raise Failed(f"official game should refuse a large save politely: {opened[1]}")
 
-    def large(self, name, game, frames):
+    def large(self, name, game, frames=0, lua="large_world.lua", edges=(0, 2)):
         def one(edge):
-            out, _ = self.run(f"{name}-{edge}", game, "large_world.lua", T_EDGE=edge, T_N=frames)
+            out, _ = self.run(f"{name}-{edge}", game, lua, T_EDGE=edge, T_N=frames)
             bad = [l for l in out if l.startswith("FAIL")]
             if bad or not any(l.startswith("PASS ran") for l in out):
                 raise Failed(f"{name}, edge mode {edge}: " + ("; ".join(bad[:5]) or "did not finish"))
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            list(pool.map(one, (0, 2)))
+            list(pool.map(one, edges))
 
     def check_large_world(self):
         """large world: edges, saves, undo, every element"""
         self.large("large", self.game, 100)
+
+    def check_resize(self):
+        """falling water goes on falling when the world changes size"""
+        self.large("resize", self.game, lua="resize.lua", edges=(0, 1))
 
     def check_bounds(self):
         """the same with array bounds checked"""
@@ -286,7 +290,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom saves large_world bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom saves large_world resize bounds".split()
 
     def step(self, name, function):
         start = time.time()

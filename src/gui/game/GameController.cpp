@@ -1473,9 +1473,16 @@ void GameController::SetWorldSize(Vec2<int> cells)
 	}
 	HistorySnapshot();
 	gameView->PauseRendererThread();
+	auto edgeMode = sim->edgeMode;
+	if (edgeMode == EDGE_SOLID)
+	{
+		// Solid edges are walls; without this, the current ones would end up inside a larger world.
+		sim->SetEdgeMode(EDGE_VOID);
+	}
 	auto gameSave = sim->Save(true, sim->res.OriginRect());
 	gameModel->SetWorldSize(cells);
 	sim->Load(gameSave.get(), true, { 0, 0 });
+	sim->SetEdgeMode(edgeMode);
 	gameModel->GetCamera().SetWorld(sim->res);
 	gameView->CameraChanged();
 }
