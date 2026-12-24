@@ -15,7 +15,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 TESTS = HERE / "tests"
-SLOWDOWN_LIMIT = 1.10
+# Room for a larger world costs about 7% of processor cycles in the standard one: sizes that are only known
+# at run time, and wider arrays. The rest is for noise. Lower this when something makes up for it.
+SLOWDOWN_LIMIT = 1.15
+MEMORY_LIMIT = 1.25
 # also in the official source
 KNOWN_WARNINGS = re.compile(r"src/common/OurVariant\.h:.*-Wmaybe-uninitialized")
 
@@ -38,6 +41,7 @@ class Gauntlet:
         self.work.mkdir(parents=True, exist_ok=True)
         self.meson = args.meson
         self.shim = self.work / "input_shim.so"
+        self.reference = self.game = None
 
     # --- building
 
@@ -103,7 +107,7 @@ class Gauntlet:
 
     # --- running the game
 
-    def run(self, name, game, lua, script="wait 100000\n", files={}, prefs={}, timeout=100, **env):
+    def run(self, name, game, lua, script="wait 100000\n", files={}, prefs={}, timeout=100, cores=None, **env):
         folder = self.work / "runs" / name
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
@@ -116,10 +120,15 @@ class Gauntlet:
         (folder / "powder.pref").write_text(json.dumps({"LuaHookTimeout": 60000, **prefs}))
         environment = {
             **os.environ, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "SDL_RENDER_DRIVER": "software",
-            "SHIM_SCRIPT": str(folder / "input"), "LD_PRELOAD": str(self.shim), **{k: str(v) for k, v in env.items()},
+            "SHIM_SCRIPT": str(folder / "input"), "LD_PRELOAD": str(self.shim),
+            # New memory is full of garbage, so that depending on what is in it does not go unnoticed. Not for
+            # the official game: what it does by default is what counts.
+            **({"MALLOC_PERTURB_": "165"} if game != self.reference and name != "speed" else {}),
+            **{k: str(v) for k, v in env.items()},
         }
         try:
             r = subprocess.run([game, f"ddir:{folder}", "disable-network"], cwd=folder, env=environment, timeout=timeout,
+                preexec_fn=(lambda: os.sched_setaffinity(0, cores)) if cores else None,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         except subprocess.TimeoutExpired:
             raise Failed(f"{name}: still running after {timeout} s, see {folder}")
@@ -255,17 +264,24 @@ class Gauntlet:
         self.large("bounds", self.sanitized, 40)
 
     def check_speed(self):
-        """not more than 10% slower than the official game"""
+        """not more than 15% slower than the official game, nor 25% more memory"""
+        # Processors can have fast and slow cores, stay on the fast ones.
+        speeds = {}
+        for path in Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq/cpuinfo_max_freq"):
+            speeds[int(path.parts[-3][3:])] = int(path.read_text())
+        fast = {c for c, s in speeds.items() if s == max(speeds.values())} & os.sched_getaffinity(0) or None
         def measure(game):
-            out, _ = self.run("speed", game, "speed.lua")
-            return float(next(l for l in out if l.startswith("perf")).split()[-1])
-        times = {self.reference: [], self.game: []}
+            out, _ = self.run("speed", game, "speed.lua", cores=fast)
+            value = lambda prefix: float(next(l for l in out if l.startswith(prefix)).split()[-1])
+            memory[game] = value("memory") / 1024
+            return value("perf")
+        times, memory = {self.reference: [], self.game: []}, {}
         for _ in range(4): # alternate so that a busy moment does not only hit one of them
             for game in times:
                 times[game].append(measure(game))
         official, this = (min(t) for t in times.values())
-        self.note = f"{this:.1f} ms per frame, official game {official:.1f}"
-        if this > official * SLOWDOWN_LIMIT:
+        self.note = f"{this:.1f} ms per frame, official game {official:.1f}; {memory[self.game]:.0f} MB of memory, official game {memory[self.reference]:.0f}"
+        if this > official * SLOWDOWN_LIMIT or memory[self.game] > memory[self.reference] * MEMORY_LIMIT:
             raise Failed(self.note)
 
     # --- the gauntlet itself
@@ -289,7 +305,7 @@ class Gauntlet:
         if want == ["source"]:
             return ok
         ok = self.step("shim", self.build_shim) and self.step("reference", self.build_reference) and self.step("build", self.build) and ok
-        if not getattr(self, "game", None) or not getattr(self, "reference", None):
+        if not self.game or not self.reference:
             return False
         if "bounds" in want and not self.step("sanitized", self.build_sanitized):
             return False

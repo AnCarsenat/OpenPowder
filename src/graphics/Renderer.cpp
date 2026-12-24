@@ -42,7 +42,7 @@ void Renderer::RenderSimulation()
 	if (displayMode & DISPLAY_WARP)
 	{
 		warpVideo = video;
-		std::fill_n(video.data(), RendererFrameSize.X * sim->yres, 0);
+		ClearVideo();
 		render_gravlensing(warpVideo);
 	}
 }
@@ -1598,6 +1598,14 @@ void Renderer::AdjustHdispLimit()
 	stats.hdispLimitMin = std::clamp(stats.hdispLimitMin, MIN_TEMP, stats.hdispLimitMax);
 }
 
+void Renderer::ClearVideo()
+{
+	for (int y = 0; y < sim->yres; y++)
+	{
+		std::fill_n(video.RowIterator({ 0, y }), sim->xres + BARSIZE, 0);
+	}
+}
+
 void Renderer::Clear()
 {
 	if(displayMode & DISPLAY_PERS)
@@ -1606,7 +1614,7 @@ void Renderer::Clear()
 	}
 	else
 	{
-		std::fill_n(video.data(), RendererFrameSize.X * sim->yres, 0);
+		ClearVideo();
 	}
 	AdjustHdispLimit();
 }

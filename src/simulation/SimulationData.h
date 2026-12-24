@@ -158,7 +158,8 @@ public:
 	String ElementResolve(int type, int ctype) const;
 	String BasicParticleInfo(Particle const &sample_part) const;
 	int GetParticleType(ByteString type) const;
-	bool IsHeatInsulator(const Particle &p) const;
+	inline bool IsHeatInsulator(const Particle &p) const; // in ElementClasses.h
+	bool IsSpecialHeatInsulator(const Particle &p) const;
 	float HeatCapacityOf(const Particle &p) const;
 	float DestructibilityScore(int t) const;
 

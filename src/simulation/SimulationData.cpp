@@ -348,7 +348,7 @@ SimulationData::SimulationData()
 	init_can_move();
 }
 
-bool SimulationData::IsHeatInsulator(const Particle &p) const
+bool SimulationData::IsSpecialHeatInsulator(const Particle &p) const
 {
 	return elements[p.type].HeatConduct == 0 || (p.type == PT_HSWC && p.life != 10) || ((p.type == PT_PIPE || p.type == PT_PPIP) && (p.tmp & PFLAG_CAN_CONDUCT) == 0);
 }

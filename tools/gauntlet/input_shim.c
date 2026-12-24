@@ -30,7 +30,7 @@ int SDL_PollEvent(SDL_Event *out){
   static int (*r)(SDL_Event*); static int calls; if(!r) r=dlsym(RTLD_NEXT,"SDL_PollEvent");
   if(!init){init=1;f=fopen(getenv("SHIM_SCRIPT"),"r");}
   if(qn){*out=q[0];memmove(q,q+1,sizeof(q[0])*--qn);return 1;}
-  if(r(out)){ if(out->type==SDL_WINDOWEVENT) return 1; return SDL_PollEvent(out);} 
+  if(r(out)){ if(out->type==SDL_WINDOWEVENT) return 1; return SDL_PollEvent(out);}
   if(waitn>0){waitn--;return 0;}
   char l[256]; if(!f||!fgets(l,256,f)) return 0;
   char c[32]="",a[64]="",b[64]=""; sscanf(l,"%31s %63s %63[^\n]",c,a,b);

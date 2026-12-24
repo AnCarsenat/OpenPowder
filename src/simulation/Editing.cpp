@@ -49,9 +49,9 @@ void Simulation::Restore(const Snapshot &snap)
 	std::fill(elementCount, elementCount + PT_NUM, 0);
 	elementRecount = true;
 	force_stacking_check = true;
-	for (auto &part : parts.data)
+	for (int i = 0; i < parts.limit; i++)
 	{
-		part.type = 0;
+		parts[i].type = 0;
 	}
 	std::copy(snap.AirPressure    .begin(), snap.AirPressure    .end(), &pv[0][0]        );
 	std::copy(snap.AirVelocityX   .begin(), snap.AirVelocityX   .end(), &vx[0][0]        );
