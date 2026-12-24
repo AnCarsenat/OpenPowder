@@ -33,7 +33,7 @@ String sign::getDisplayText(const RenderableSimulation *sim, int &x0, int &y0, i
 			Particle const *part = nullptr;
 			float pressure = 0.0f;
 			float aheat = 0.0f;
-			if (sim && x >= 0 && x < XRES && y >= 0 && y < YRES)
+			if (sim && x >= 0 && x < sim->xres && y >= 0 && y < sim->yres)
 			{
 				if (sim->photons[y][x])
 				{

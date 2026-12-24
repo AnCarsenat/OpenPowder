@@ -223,7 +223,7 @@ static bool create_LIGH(Simulation * sim, int x, int y, int c, float temp, int l
 			sim->parts[p].tmp2 = 7 + (p > i ? 1 : 0);
 		}
 	}
-	else if (x >= 0 && x < XRES && y >= 0 && y < YRES)
+	else if (x >= 0 && x < sim->xres && y >= 0 && y < sim->yres)
 	{
 		int r = sim->pmap[y][x];
 		if (((TYP(r)==PT_VOID || (TYP(r)==PT_PVOD && sim->parts[ID(r)].life >= 10)) && (!sim->parts[ID(r)].ctype || (sim->parts[ID(r)].ctype==c)!=(sim->parts[ID(r)].tmp&1))) || TYP(r)==PT_BHOL || TYP(r)==PT_NBHL) // VOID, PVOD, VACU, and BHOL eat LIGH here

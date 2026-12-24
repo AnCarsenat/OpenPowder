@@ -11,5 +11,5 @@ public:
 	// potentially clobbers gravIn
 	void Exchange(GravityOutput &gravOut, GravityInput &gravIn, bool forceRecalc);
 
-	static GravityPtr Create();
+	static GravityPtr Create(Vec2<int> cells);
 };

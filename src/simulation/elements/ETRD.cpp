@@ -101,7 +101,7 @@ int Element_ETRD_nearestSparkablePart(Simulation *sim, int targetId)
 	if (parts[targetId].tmp2 && parts[targetId].tmp > parts[targetId].tmp2) // Invalid range if max is set
 		return -1;
 
-	const int maxDistance = int(std::hypot(XRES, YRES));
+	const int maxDistance = int(std::hypot(sim->xres, sim->yres));
 	int foundDistance = parts[targetId].tmp2 ? std::min(parts[targetId].tmp2, maxDistance) : maxDistance; // tmp2 sets max distance
 	int foundI = -1;
 	ui::Point targetPos = ui::Point(int(parts[targetId].x), int(parts[targetId].y));
@@ -128,7 +128,7 @@ int Element_ETRD_nearestSparkablePart(Simulation *sim, int targetId)
 					// deltaPos is sorted in order of ascending length, so foundDistance < checkDistance means all later items are further away.
 					break;
 				}
-				if (InBounds(checkPos.X, checkPos.Y) && checkDistance <= foundDistance)
+				if (sim->InBounds(checkPos.X, checkPos.Y) && checkDistance <= foundDistance)
 				{
 					int r = sim->pmap[checkPos.Y][checkPos.X];
 					if (r && TYP(r) == PT_ETRD && !parts[ID(r)].life && ID(r) != targetId && checkDistance < foundDistance)

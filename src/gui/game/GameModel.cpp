@@ -877,6 +877,7 @@ void GameModel::SetSave(std::unique_ptr<SaveInfo> newSave, bool invertIncludePre
 		SaveToSimParameters(*saveData);
 		sim->clear_sim();
 		view->PauseRendererThread();
+		SetWorldSize(saveData->WorldSize());
 		ren->ClearAccumulation();
 		sim->Load(saveData, !invertIncludePressure, { 0, 0 });
 		// This save was created before logging existed
@@ -929,6 +930,7 @@ void GameModel::SetSaveFile(std::unique_ptr<SaveFile> newSave, bool invertInclud
 		SaveToSimParameters(*saveData);
 		sim->clear_sim();
 		view->PauseRendererThread();
+		SetWorldSize(saveData->WorldSize());
 		ren->ClearAccumulation();
 		sim->Load(saveData, !invertIncludePressure, { 0, 0 });
 		Client::Ref().OverwriteAuthorInfo(saveData->authors);
@@ -1123,7 +1125,7 @@ void GameModel::SetPaused(bool pauseState)
 	if (!pauseState && sim->debug_nextToUpdate > 0)
 	{
 		String logmessage = String::Build("Updated particles from #", sim->debug_nextToUpdate, " to end due to unpause");
-		UpdateUpTo(NPART);
+		UpdateUpTo(sim->parts.limit);
 		Log(logmessage, false);
 	}
 
@@ -1224,8 +1226,24 @@ void GameModel::FrameStep(int frames)
 	queuedFrames += frames;
 }
 
+void GameModel::SetWorldSize(Vec2<int> cells)
+{
+	if (sim->cells == cells)
+	{
+		return;
+	}
+	auto frameCount = sim->frameCount;
+	auto ensureDeterminism = sim->ensureDeterminism;
+	sim->SetWorldSize(cells);
+	sim->frameCount = frameCount;
+	sim->ensureDeterminism = ensureDeterminism;
+	ren->ClearAccumulation();
+}
+
 void GameModel::ClearSimulation()
 {
+	SetWorldSize(GlobalPrefs::Ref().Get("Simulation.LargeWorld", false) ? MAXCELLS : CELLS);
+
 	//Load defaults
 	sim->gravityMode = GRAV_VERTICAL;
 	sim->customGravityX = 0.0f;
@@ -1698,7 +1716,7 @@ void GameModel::UpdateUpTo(int upTo)
 	FrameTime::Span span(frameTime.get(), "GameModel::UpdateUpTo");
 	if (upTo < sim->debug_nextToUpdate)
 	{
-		upTo = NPART;
+		upTo = sim->parts.limit;
 	}
 	if (sim->debug_nextToUpdate == 0)
 	{
@@ -1709,7 +1727,7 @@ void GameModel::UpdateUpTo(int upTo)
 	{
 		queuedFrames--;
 	}
-	if (upTo < NPART)
+	if (upTo < sim->parts.limit)
 	{
 		sim->debug_nextToUpdate = upTo;
 	}

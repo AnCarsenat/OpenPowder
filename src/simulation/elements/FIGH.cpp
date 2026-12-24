@@ -75,7 +75,7 @@ static int update(UPDATE_FUNC_ARGS)
 	Vec2<float> midLegs = (figh->legs[0] + figh->legs[2])*0.5f;
 	Vec2<float> target = midLegs;
 
-	float dist = XRES + YRES; // just an upper bound
+	float dist = sim->xres + sim->yres; // just an upper bound
 	Vec2<float> distVec{0, 0};
 	bool anyStkm = false;
 

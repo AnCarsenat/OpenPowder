@@ -305,6 +305,15 @@ OptionsView::OptionsView() : ui::Window(ui::Point(-1, -1), ui::Point(320, 340))
 			});
 		}
 	});
+	worldSize = addDropDown("World size", {
+		{ "Standard", 0 },
+		{ "Large", 1 },
+	}, [this] {
+		c->SetLargeWorld(worldSize->GetOption().second);
+	});
+	currentY -= 4;
+	addLabel(0, String::Build("Standard is ", XRES, " by ", YRES, ", large is ", MAX_XRES, " by ", MAX_YRES, " and cannot be uploaded"));
+	currentY += 6;
 	edgeMode = addDropDown("Edge mode", {
 		{ "Void", EDGE_VOID },
 		{ "Solid", EDGE_SOLID },
@@ -798,6 +807,7 @@ void OptionsView::NotifySettingsChanged(OptionsModel * sender)
 	customGravityX = sender->GetCustomGravityX();
 	customGravityY = sender->GetCustomGravityY();
 	decoSpace->SetOption(sender->GetDecoSpace());
+	worldSize->SetOption(sender->GetLargeWorld());
 	edgeMode->SetOption(sender->GetEdgeMode());
 	if (scale)
 	{

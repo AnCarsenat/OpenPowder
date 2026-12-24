@@ -90,7 +90,7 @@ static int update(UPDATE_FUNC_ARGS)
 	{
 		for (int ry = -rd; ry < rd + 1; ry++)
 		{
-			if (x + rx >= 0 && y + ry >= 0 && x + rx < XRES && y + ry < YRES && (rx || ry))
+			if (x + rx >= 0 && y + ry >= 0 && x + rx < sim->xres && y + ry < sim->yres && (rx || ry))
 			{
 				int r = pmap[y + ry][x + rx];
 				if (!r)
@@ -152,7 +152,7 @@ static int update(UPDATE_FUNC_ARGS)
 						parts[ID(r)].ctype = 0x10000000 + life;
 						nx += rx;
 						ny += ry;
-						if (nx < 0 || ny < 0 || nx >= XRES || ny >= YRES)
+						if (nx < 0 || ny < 0 || nx >= sim->xres || ny >= sim->yres)
 							break;
 						r = pmap[ny][nx];
 					}

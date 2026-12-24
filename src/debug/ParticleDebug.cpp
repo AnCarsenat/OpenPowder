@@ -22,17 +22,17 @@ void ParticleDebug::Debug(int mode, int x, int y)
 		if (!sim->NUM_PARTS)
 			return;
 		i = sim->debug_nextToUpdate;
-		while (i < NPART - 1 && !sim->parts[i].type)
+		while (i < sim->parts.limit - 1 && !sim->parts[i].type)
 			i++;
-		if (i == NPART - 1)
+		if (i == sim->parts.limit - 1)
 			logmessage = "End of particles reached, updated sim";
 		else
 			logmessage = String::Build("Updated particle #", i);
 	}
 	else if (mode == 1)
 	{
-		i = NPART - 1;
-		if (x >= 0 && x < XRES && y >= 0 && y < YRES)
+		i = sim->parts.limit - 1;
+		if (x >= 0 && x < sim->xres && y >= 0 && y < sim->yres)
 		{
 			if (sim->pmap[y][x] && ID(sim->pmap[y][x]) >= sim->debug_nextToUpdate)
 			{
@@ -89,7 +89,7 @@ bool ParticleDebug::KeyPress(int key, int scan, bool shift, bool ctrl, bool alt,
 			if (sim->debug_nextToUpdate > 0)
 			{
 				String logmessage = String::Build("Updated particles from #", sim->debug_nextToUpdate, " to end due to frame step");
-				model->UpdateUpTo(NPART);
+				model->UpdateUpTo(sim->parts.limit);
 				model->Log(logmessage, false);
 			}
 			else

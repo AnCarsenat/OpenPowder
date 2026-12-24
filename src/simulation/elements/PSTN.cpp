@@ -130,7 +130,7 @@ static int update(UPDATE_FUNC_ARGS)
 						auto nxi = directionX, nyi = directionY;
 						for (auto nxx = 0, nyy = 0; ; nyy += nyi, nxx += nxi)
 						{
-							if (!(x+nxx<XRES && y+nyy<YRES && x+nxx >= 0 && y+nyy >= 0))
+							if (!(x+nxx<sim->xres && y+nyy<sim->yres && x+nxx >= 0 && y+nyy >= 0))
 							{
 								break;
 							}
@@ -236,9 +236,9 @@ static StackData CanMoveStack(Simulation * sim, int stackX, int stackY, int dire
 	int posX, posY, spaces = 0, currentPos = 0;
 	if (amount <= 0)
 		return StackData(0, 0);
-	for (posX = stackX, posY = stackY; currentPos < maxSize + amount && currentPos < XRES - 1; posX += directionX, posY += directionY)
+	for (posX = stackX, posY = stackY; currentPos < maxSize + amount && currentPos < sim->xres - 1; posX += directionX, posY += directionY)
 	{
-		if (!(posX < XRES && posY < YRES && posX >= 0 && posY >= 0))
+		if (!(posX < sim->xres && posY < sim->yres && posX >= 0 && posY >= 0))
 			break;
 
 		int r = sim->pmap[posY][posX];
@@ -278,7 +278,7 @@ static int MoveStack(Simulation * sim, int stackX, int stackY, int directionX, i
 		{
 			posY = stackY + (c * newY);
 			posX = stackX + (c * newX);
-			if (posX < XRES && posY < YRES && posX >= 0 && posY >= 0 && TYP(sim->pmap[posY][posX]) == PT_FRME)
+			if (posX < sim->xres && posY < sim->yres && posX >= 0 && posY >= 0 && TYP(sim->pmap[posY][posX]) == PT_FRME)
 			{
 				int spaces = CanMoveStack(sim, posX, posY, realDirectionX, realDirectionY, maxSize, amount, retract, block).spaces;
 				if (spaces < amount)
@@ -299,7 +299,7 @@ static int MoveStack(Simulation * sim, int stackX, int stackY, int directionX, i
 		{
 			posY = stackY - (c*newY);
 			posX = stackX - (c*newX);
-			if (posX < XRES && posY < YRES && posX >= 0 && posY >= 0 && TYP(sim->pmap[posY][posX]) == PT_FRME)
+			if (posX < sim->xres && posY < sim->yres && posX >= 0 && posY >= 0 && TYP(sim->pmap[posY][posX]) == PT_FRME)
 			{
 				int spaces = CanMoveStack(sim, posX, posY, realDirectionX, realDirectionY, maxSize, amount, retract, block).spaces;
 				if (spaces < amount)
@@ -345,9 +345,9 @@ static int MoveStack(Simulation * sim, int stackX, int stackY, int directionX, i
 			for (int j = 1; j <= amount; j++)
 				sim->kill_part(ID(sim->pmap[stackY + (directionY * -j)][stackX + (directionX * -j)]));
 		int currentPos = 0;
-		for (posX = stackX, posY = stackY; currentPos < maxSize && currentPos < XRES-1; posX += directionX, posY += directionY)
+		for (posX = stackX, posY = stackY; currentPos < maxSize && currentPos < sim->xres-1; posX += directionX, posY += directionY)
 		{
-			if (!(posX < XRES && posY < YRES && posX >= 0 && posY >= 0))
+			if (!(posX < sim->xres && posY < sim->yres && posX >= 0 && posY >= 0))
 			{
 				break;
 			}

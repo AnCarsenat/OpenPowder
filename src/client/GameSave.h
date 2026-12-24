@@ -135,6 +135,12 @@ public:
 
 	GameSave(Vec2<int> newBlockSize);
 	GameSave(const std::vector<char> &data, bool newWantAuthors = true);
+	// The size a simulation should have to run this save: the official one unless the save is bigger.
+	Vec2<int> WorldSize() const
+	{
+		return blockSize.X <= CELLS.X && blockSize.Y <= CELLS.Y ? CELLS : MAXCELLS;
+	}
+
 	void setSize(Vec2<int> newBlockSize);
 	// return value is [ fakeFromNewerVersion, gameData ]
 	std::pair<bool, std::vector<char>> Serialise() const;

@@ -39,6 +39,8 @@ public:
 	void SetVorticityCoeff(float vorticityCoeff);
 	int GetConvectionMode();
 	void SetConvectionMode(int convMode);
+	bool GetLargeWorld();
+	void SetLargeWorld(bool largeWorld);
 	int GetEdgeMode();
 	void SetEdgeMode(int edgeMode);
 	TempScale GetTemperatureScale();

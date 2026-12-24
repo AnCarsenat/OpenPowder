@@ -1,4 +1,5 @@
 #include "Simulation.h"
+#include "common/Assert.h"
 #include "Air.h"
 #include "ElementClasses.h"
 #include "TransitionConstants.h"
@@ -56,7 +57,7 @@ void Simulation::Load(const GameSave *save, bool includePressure, Vec2<int> bloc
 		Vec2<int> pos;
 	};
 	std::vector<ExistingParticle> existingParticles;
-	auto pasteArea = RES.OriginRect() & RectSized(partP, save->blockSize * CELL);
+	auto pasteArea = res.OriginRect() & RectSized(partP, save->blockSize * CELL);
 	for (int i = 0; i < parts.active; i++)
 	{
 		if (parts[i].type)
@@ -102,7 +103,7 @@ void Simulation::Load(const GameSave *save, bool includePressure, Vec2<int> bloc
 		pretty_powder = oldPrettyPowders;
 	});
 	std::map<unsigned int, unsigned int> soapList;
-	for (int n = 0; n < NPART && n < save->particlesCount; n++)
+	for (int n = 0; n < save->particlesCount; n++) // possibly more than parts.limit if some are out of bounds
 	{
 		Particle tempPart = save->particles[n];
 		if (tempPart.type <= 0 || tempPart.type >= PT_NUM)
@@ -243,7 +244,7 @@ void Simulation::Load(const GameSave *save, bool includePressure, Vec2<int> bloc
 			parts[i].tmp3 = 0;
 		}
 	}
-	parts.active = NPART;
+	parts.active = parts.limit;
 	force_stacking_check = true;
 	Element_PPIP_ppip_changed = 1;
 
@@ -288,7 +289,7 @@ void Simulation::Load(const GameSave *save, bool includePressure, Vec2<int> bloc
 		}
 	}
 	auto useGravityMaps = save->hasGravityMaps && grav;
-	auto targetBlocks = RectSized(blockP + save->blockContent.TopLeft(), save->blockContent.size) & CELLS.OriginRect();
+	auto targetBlocks = RectSized(blockP + save->blockContent.TopLeft(), save->blockContent.size) & cells.OriginRect();
 	for (auto bpos : targetBlocks)
 	{
 		auto spos = bpos - blockP;
@@ -355,7 +356,7 @@ std::unique_ptr<GameSave> Simulation::Save(bool includePressure, Rect<int> partR
 
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
-	for (int i = 0; i < NPART; i++)
+	for (int i = 0; i < parts.limit; i++)
 	{
 		int x, y;
 		x = int(parts[i].x + 0.5f);
@@ -526,9 +527,9 @@ int Simulation::flood_prop(int x, int y, const AccessProperty &changeProperty)
 	if (!r)
 		return 0;
 	int parttype = TYP(r);
-	char * bitmap = (char*)malloc(XRES*YRES); //Bitmap for checking
+	char * bitmap = (char*)malloc(xres*yres); //Bitmap for checking
 	if (!bitmap) return -1;
-	memset(bitmap, 0, XRES*YRES);
+	memset(bitmap, 0, xres*yres);
 	try
 	{
 		CoordStack& cs = getCoordStackSingleton();
@@ -541,13 +542,13 @@ int Simulation::flood_prop(int x, int y, const AccessProperty &changeProperty)
 			x1 = x2 = x;
 			while (x1>=CELL)
 			{
-				if (!FloodFillPmapCheck(x1-1, y, parttype) || bitmap[(y*XRES)+x1-1])
+				if (!FloodFillPmapCheck(x1-1, y, parttype) || bitmap[(y*xres)+x1-1])
 					break;
 				x1--;
 			}
-			while (x2<XRES-CELL)
+			while (x2<xres-CELL)
 			{
-				if (!FloodFillPmapCheck(x2+1, y, parttype) || bitmap[(y*XRES)+x2+1])
+				if (!FloodFillPmapCheck(x2+1, y, parttype) || bitmap[(y*xres)+x2+1])
 					break;
 				x2++;
 			}
@@ -559,16 +560,16 @@ int Simulation::flood_prop(int x, int y, const AccessProperty &changeProperty)
 				if (!i)
 					continue;
 				changeProperty.Set(this, ID(i));
-				bitmap[(y*XRES)+x] = 1;
+				bitmap[(y*xres)+x] = 1;
 				did_something = 1;
 			}
 			if (y>=CELL+dy)
 				for (x=x1; x<=x2; x++)
-					if (FloodFillPmapCheck(x, y-dy, parttype) && !bitmap[((y-dy)*XRES)+x])
+					if (FloodFillPmapCheck(x, y-dy, parttype) && !bitmap[((y-dy)*xres)+x])
 						cs.push(x, y-dy);
-			if (y<YRES-CELL-dy)
+			if (y<yres-CELL-dy)
 				for (x=x1; x<=x2; x++)
-					if (FloodFillPmapCheck(x, y+dy, parttype) && !bitmap[((y+dy)*XRES)+x])
+					if (FloodFillPmapCheck(x, y+dy, parttype) && !bitmap[((y+dy)*xres)+x])
 						cs.push(x, y+dy);
 		} while (cs.getSize()>0);
 	}
@@ -615,7 +616,7 @@ int Simulation::FloodINST(int x, int y)
 				x1--;
 			}
 			// go right as far as possible
-			while (x2<XRES-CELL && isSparkableInst(x2+1, y))
+			while (x2<xres-CELL && isSparkableInst(x2+1, y))
 			{
 				x2++;
 			}
@@ -644,7 +645,7 @@ int Simulation::FloodINST(int x, int y)
 				{
 					if (isSparkableInst(x, y-1))
 					{
-						if (x==x1 || x==x2 || y>=YRES-CELL-1 || !isInst(x, y+1) || isInst(x+1, y+1) || isInst(x-1, y+1))
+						if (x==x1 || x==x2 || y>=yres-CELL-1 || !isInst(x, y+1) || isInst(x+1, y+1) || isInst(x-1, y+1))
 						{
 							// if at the end of a horizontal section, or if it's a T junction or not a 1px wire crossing
 							cs.push(x, y-1);
@@ -653,7 +654,7 @@ int Simulation::FloodINST(int x, int y)
 				}
 			}
 
-			if (y<YRES-CELL-1 && x1==x2 &&
+			if (y<yres-CELL-1 && x1==x2 &&
 				isInst(x1-1, y+1) && isInst(x1, y+1) && isInst(x1+1, y+1) &&
 				!isInst(x1-1, y+2) && isInst(x1, y+2) && !isInst(x1+1, y+2))
 			{
@@ -663,7 +664,7 @@ int Simulation::FloodINST(int x, int y)
 					cs.push(x1, y+2);
 				}
 			}
-			else if (y<YRES-CELL-1)
+			else if (y<yres-CELL-1)
 			{
 				for (x=x1; x<=x2; x++)
 				{
@@ -697,9 +698,9 @@ bool Simulation::flood_water(int x, int y, int i)
 		return false;
 
 	// Bitmap for checking where we've already looked
-	auto bitmapPtr = std::unique_ptr<char[]>(new char[XRES * YRES]);
+	auto bitmapPtr = std::unique_ptr<char[]>(new char[xres * yres]);
 	char *bitmap = bitmapPtr.get();
-	std::fill(&bitmap[0], &bitmap[0] + XRES * YRES, 0);
+	std::fill(&bitmap[0], &bitmap[0] + xres * yres, 0);
 
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
@@ -715,13 +716,13 @@ bool Simulation::flood_water(int x, int y, int i)
 			x1 = x2 = x;
 			while (x1 >= CELL)
 			{
-				if (elements[TYP(pmap[y][x1 - 1])].Falldown != 2 || bitmap[(y * XRES) + x1 - 1])
+				if (elements[TYP(pmap[y][x1 - 1])].Falldown != 2 || bitmap[(y * xres) + x1 - 1])
 					break;
 				x1--;
 			}
-			while (x2 < XRES-CELL)
+			while (x2 < xres-CELL)
 			{
-				if (elements[TYP(pmap[y][x2 + 1])].Falldown != 2 || bitmap[(y * XRES) + x2 + 1])
+				if (elements[TYP(pmap[y][x2 + 1])].Falldown != 2 || bitmap[(y * xres) + x2 + 1])
 					break;
 				x2++;
 			}
@@ -741,15 +742,15 @@ bool Simulation::flood_water(int x, int y, int i)
 					return true;
 				}
 
-				bitmap[(y * XRES) + x] = 1;
+				bitmap[(y * xres) + x] = 1;
 			}
 			if (y >= CELL + 1)
 				for (int x = x1; x <= x2; x++)
-					if (elements[TYP(pmap[y - 1][x])].Falldown == 2 && !bitmap[((y - 1) * XRES) + x])
+					if (elements[TYP(pmap[y - 1][x])].Falldown == 2 && !bitmap[((y - 1) * xres) + x])
 						cs.push(x, y - 1);
-			if (y < YRES - CELL - 1)
+			if (y < yres - CELL - 1)
 				for (int x = x1; x <= x2; x++)
-					if (elements[TYP(pmap[y + 1][x])].Falldown == 2 && !bitmap[((y + 1) * XRES) + x])
+					if (elements[TYP(pmap[y + 1][x])].Falldown == 2 && !bitmap[((y + 1) * xres) + x])
 						cs.push(x, y + 1);
 		} while (cs.getSize() > 0);
 	}
@@ -768,28 +769,28 @@ void Simulation::SetEdgeMode(int newEdgeMode)
 	{
 	case EDGE_VOID:
 	case EDGE_LOOP:
-		for(int i = 0; i<XCELLS; i++)
+		for(int i = 0; i<xcells; i++)
 		{
 			bmap[0][i] = 0;
-			bmap[YCELLS-1][i] = 0;
+			bmap[ycells-1][i] = 0;
 		}
-		for(int i = 1; i<(YCELLS-1); i++)
+		for(int i = 1; i<(ycells-1); i++)
 		{
 			bmap[i][0] = 0;
-			bmap[i][XCELLS-1] = 0;
+			bmap[i][xcells-1] = 0;
 		}
 		break;
 	case EDGE_SOLID:
 		int i;
-		for(i=0; i<XCELLS; i++)
+		for(i=0; i<xcells; i++)
 		{
 			bmap[0][i] = WL_WALL;
-			bmap[YCELLS-1][i] = WL_WALL;
+			bmap[ycells-1][i] = WL_WALL;
 		}
-		for(i=1; i<(YCELLS-1); i++)
+		for(i=1; i<(ycells-1); i++)
 		{
 			bmap[i][0] = WL_WALL;
-			bmap[i][XCELLS-1] = WL_WALL;
+			bmap[i][xcells-1] = WL_WALL;
 		}
 		break;
 	default:
@@ -939,7 +940,7 @@ void Simulation::set_emap(int x, int y)
 			break;
 		x1--;
 	}
-	while (x2<XCELLS-1)
+	while (x2<xcells-1)
 	{
 		if (!is_wire_off(x2+1, y))
 			break;
@@ -960,17 +961,17 @@ void Simulation::set_emap(int x, int y)
 		for (x=x1; x<=x2; x++)
 			if (is_wire_off(x, y-1))
 			{
-				if (x==x1 || x==x2 || y>=YCELLS-1 ||
+				if (x==x1 || x==x2 || y>=ycells-1 ||
 				        is_wire(x-1, y-1) || is_wire(x+1, y-1) ||
 				        is_wire(x-1, y+1) || !is_wire(x, y+1) || is_wire(x+1, y+1))
 					set_emap(x, y-1);
 			}
 
-	if (y<YCELLS-2 && x1==x2 &&
+	if (y<ycells-2 && x1==x2 &&
 	        is_wire(x1-1, y+1) && is_wire(x1, y+1) && is_wire(x1+1, y+1) &&
 	        !is_wire(x1-1, y+2) && is_wire(x1, y+2) && !is_wire(x1+1, y+2))
 		set_emap(x1, y+2);
-	else if (y<YCELLS-1)
+	else if (y<ycells-1)
 		for (x=x1; x<=x2; x++)
 			if (is_wire_off(x, y+1))
 			{
@@ -1007,7 +1008,7 @@ int Simulation::parts_avg(int ci, int ni,int t)
 
 void Parts::Reset()
 {
-	memset(data.data(), 0, sizeof(Particle)*NPART);
+	memset(data.data(), 0, sizeof(data));
 	active = 0;
 	pfree = -1;
 }
@@ -1055,12 +1056,12 @@ void Simulation::clear_sim(void)
 	player2.spwn = false;
 	player2.rocketBoots = false;
 	player2.fan = false;
-	//memset(pers_bg, 0, WINDOWW*YRES*PIXELSIZE);
+	//memset(pers_bg, 0, WINDOWW*yres*PIXELSIZE);
 	//memset(fire_r, 0, sizeof(fire_r));
 	//memset(fire_g, 0, sizeof(fire_g));
 	//memset(fire_b, 0, sizeof(fire_b));
 	//if(gravmask)
-		//memset(gravmask, 0xFFFFFFFF, NCELL*sizeof(unsigned));
+		//memset(gravmask, 0xFFFFFFFF, MAX_NCELL*sizeof(unsigned));
 	ResetNewtonianGravity({}, {});
 	if(air)
 	{
@@ -1068,6 +1069,27 @@ void Simulation::clear_sim(void)
 		air->ClearAirH();
 	}
 	SetEdgeMode(edgeMode);
+}
+
+void Simulation::SetWorldSize(Vec2<int> newCells)
+{
+	assert(newCells == CELLS || newCells == MAXCELLS); // Air depends on this
+	if (cells == newCells)
+	{
+		return;
+	}
+	auto gravityEnabled = bool(grav);
+	EnableNewtonianGravity(false);
+	clear_sim(); // before changing the size so everything outside the new bounds is cleared too
+	cells = newCells;
+	res = cells * CELL;
+	xcells = cells.X;
+	ycells = cells.Y;
+	xres = res.X;
+	yres = res.Y;
+	parts.limit = xres * yres;
+	SetEdgeMode(edgeMode);
+	EnableNewtonianGravity(gravityEnabled);
 }
 
 bool Simulation::IsWallBlocking(int x, int y, int type) const
@@ -1106,7 +1128,7 @@ int Simulation::eval_move(int pt, int nx, int ny, unsigned *rr) const
 	unsigned r;
 	int result;
 
-	if (nx<0 || ny<0 || nx>=XRES || ny>=YRES)
+	if (nx<0 || ny<0 || nx>=xres || ny>=yres)
 		return 0;
 
 	r = pmap[ny][nx];
@@ -1193,7 +1215,7 @@ int Simulation::try_move(int i, int x, int y, int nx, int ny)
 
 	if (x==nx && y==ny)
 		return 1;
-	if (nx<0 || ny<0 || nx>=XRES || ny>=YRES)
+	if (nx<0 || ny<0 || nx>=xres || ny>=yres)
 		return 1;
 
 	e = eval_move(parts[i].type, nx, ny, &r);
@@ -1505,12 +1527,12 @@ int Simulation::do_move(int i, int x, int y, float nxf, float nyf)
 	int nx = (int)(nxf+0.5f), ny = (int)(nyf+0.5f), result;
 	if (edgeMode == EDGE_LOOP)
 	{
-		bool x_ok = (nx >= CELL && nx < XRES-CELL);
-		bool y_ok = (ny >= CELL && ny < YRES-CELL);
+		bool x_ok = (nx >= CELL && nx < xres-CELL);
+		bool y_ok = (ny >= CELL && ny < yres-CELL);
 		if (!x_ok)
-			nxf = remainder_p(nxf-CELL+.5f, XRES-CELL*2.0f)+CELL-.5f;
+			nxf = remainder_p(nxf-CELL+.5f, xres-CELL*2.0f)+CELL-.5f;
 		if (!y_ok)
-			nyf = remainder_p(nyf-CELL+.5f, YRES-CELL*2.0f)+CELL-.5f;
+			nyf = remainder_p(nyf-CELL+.5f, yres-CELL*2.0f)+CELL-.5f;
 		nx = (int)(nxf+0.5f);
 		ny = (int)(nyf+0.5f);
 
@@ -1548,7 +1570,7 @@ bool Simulation::move(int i, int x, int y, float nxf, float nyf)
 		if (photons[y][x] && ID(photons[y][x]) == i)
 			photons[y][x] = 0;
 		// kill_part if particle is out of bounds
-		if (nx < CELL || nx >= XRES - CELL || ny < CELL || ny >= YRES - CELL)
+		if (nx < CELL || nx >= xres - CELL || ny < CELL || ny >= yres - CELL)
 		{
 			kill_part(i);
 			return false;
@@ -1610,7 +1632,7 @@ unsigned static direction_to_map(float dx, float dy, int t)
 int Simulation::is_blocking(int t, int x, int y) const
 {
 	if (t & REFRACT) {
-		if (x<0 || y<0 || x>=XRES || y>=YRES)
+		if (x<0 || y<0 || x>=xres || y>=yres)
 			return 0;
 		if (TYP(pmap[y][x]) == PT_GLAS || TYP(pmap[y][x]) == PT_BGLA)
 			return 1;
@@ -1635,7 +1657,7 @@ int Simulation::find_next_boundary(int pt, int *x, int *y, int dm, int *em, bool
 	static int dy[8] = {0,1,1,1,0,-1,-1,-1};
 	static int de[8] = {0x83,0x07,0x0E,0x1C,0x38,0x70,0xE0,0xC1};
 
-	if (*x <= 0 || *x >= XRES-1 || *y <= 0 || *y >= YRES-1)
+	if (*x <= 0 || *x >= xres-1 || *y <= 0 || *y >= yres-1)
 	{
 		return 0;
 	}
@@ -1724,7 +1746,7 @@ Simulation::GetNormalResult Simulation::get_normal_interp(Sim &sim, int pt, floa
 	for (i=0; i<NORMAL_INTERP; i++) {
 		x = (int)(x0 + 0.5f);
 		y = (int)(y0 + 0.5f);
-		if (x < 0 || y < 0 || x >= XRES || y >= YRES)
+		if (x < 0 || y < 0 || x >= sim.xres || y >= sim.yres)
 		{
 			return { false };
 		}
@@ -1750,7 +1772,7 @@ Simulation::GetNormalResult Simulation::get_normal_interp<false, const Simulatio
 
 void Simulation::kill_part(int i)//kills particle number i
 {
-	if (i < 0 || i >= NPART)
+	if (i < 0 || i >= parts.limit)
 		return;
 	
 	int x = (int)(parts[i].x + 0.5f);
@@ -1764,7 +1786,7 @@ void Simulation::kill_part(int i)//kills particle number i
 		(*(elements[t].ChangeType))(this, i, x, y, t, PT_NONE);
 	}
 
-	if (x >= 0 && y >= 0 && x < XRES && y < YRES)
+	if (x >= 0 && y >= 0 && x < xres && y < yres)
 	{
 		if (pmap[y][x] && ID(pmap[y][x]) == i)
 			pmap[y][x] = 0;
@@ -1793,7 +1815,7 @@ void Parts::Free(int i)
 // Returns true if the particle was killed
 bool Simulation::part_change_type(int i, int x, int y, int t)
 {
-	if (x<0 || y<0 || x>=XRES || y>=YRES || i>=NPART || t<0 || t>=PT_NUM || !parts[i].type)
+	if (x<0 || y<0 || x>=xres || y>=yres || i>=parts.limit || t<0 || t>=PT_NUM || !parts[i].type)
 		return false;
 
 	auto &sd = SimulationData::CRef();
@@ -1842,7 +1864,7 @@ int Simulation::create_part(int p, int x, int y, int t, int v)
 
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
-	if (x<0 || y<0 || x>=XRES || y>=YRES || t<=0 || t>=PT_NUM || !elements[t].Enabled)
+	if (x<0 || y<0 || x>=xres || y>=yres || t<=0 || t>=PT_NUM || !elements[t].Enabled)
 		return -1;
 
 	if (t == PT_SPRK && p != -3 && !(p == -2 && elements[TYP(pmap[y][x])].CtypeDraw))
@@ -2000,7 +2022,7 @@ int Parts::Alloc()
 		pfree = data[i].life;
 		return i;
 	}
-	if (active < NPART)
+	if (active < limit)
 	{
 		auto i = active;
 		active += 1;
@@ -2020,7 +2042,7 @@ void Simulation::create_gain_photon(int pp)//photons from PHOT going through GLO
 	auto yy = parts[pp].y + lr * 0.3f * parts[pp].vx;
 	auto nx = int(xx + 0.5f);
 	auto ny = int(yy + 0.5f);
-	if (nx < 0 || ny < 0 || nx >= XRES || ny >= YRES)
+	if (nx < 0 || ny < 0 || nx >= xres || ny >= yres)
 	{
 		return;
 	}
@@ -2125,7 +2147,7 @@ void Simulation::delete_part(int x, int y)//calls kill_part with the particle lo
 {
 	unsigned i;
 
-	if (x<0 || y<0 || x>=XRES || y>=YRES)
+	if (x<0 || y<0 || x>=xres || y>=yres)
 		return;
 
 	i = photons[y][x] ? photons[y][x] : pmap[y][x];
@@ -2177,7 +2199,7 @@ Simulation::PlanMoveResult Simulation::PlanMove(Sim &sim, int i, int x, int y)
 		fin_yf = parts[i].y;
 		fin_x = (int)(fin_xf+0.5f);
 		fin_y = (int)(fin_yf+0.5f);
-		bool closedEholeStart = InBounds(fin_x, fin_y) && (bmap[fin_y/CELL][fin_x/CELL] == WL_EHOLE && !emap[fin_y/CELL][fin_x/CELL]);
+		bool closedEholeStart = sim.InBounds(fin_x, fin_y) && (bmap[fin_y/CELL][fin_x/CELL] == WL_EHOLE && !emap[fin_y/CELL][fin_x/CELL]);
 		while (1)
 		{
 			mv -= ISTP;
@@ -2187,12 +2209,12 @@ Simulation::PlanMoveResult Simulation::PlanMove(Sim &sim, int i, int x, int y)
 			fin_y = (int)(fin_yf+0.5f);
 			if (edgeMode == EDGE_LOOP)
 			{
-				bool x_ok = (fin_xf >= CELL-.5f && fin_xf < XRES-CELL-.5f);
-				bool y_ok = (fin_yf >= CELL-.5f && fin_yf < YRES-CELL-.5f);
+				bool x_ok = (fin_xf >= CELL-.5f && fin_xf < sim.xres-CELL-.5f);
+				bool y_ok = (fin_yf >= CELL-.5f && fin_yf < sim.yres-CELL-.5f);
 				if (!x_ok)
-					fin_xf = remainder_p(fin_xf-CELL+.5f, XRES-CELL*2.0f)+CELL-.5f;
+					fin_xf = remainder_p(fin_xf-CELL+.5f, sim.xres-CELL*2.0f)+CELL-.5f;
 				if (!y_ok)
-					fin_yf = remainder_p(fin_yf-CELL+.5f, YRES-CELL*2.0f)+CELL-.5f;
+					fin_yf = remainder_p(fin_yf-CELL+.5f, sim.yres-CELL*2.0f)+CELL-.5f;
 				fin_x = (int)(fin_xf+0.5f);
 				fin_y = (int)(fin_yf+0.5f);
 			}
@@ -2203,12 +2225,12 @@ Simulation::PlanMoveResult Simulation::PlanMove(Sim &sim, int i, int x, int y)
 				fin_yf = parts[i].y + vy;
 				if (edgeMode == EDGE_LOOP)
 				{
-					bool x_ok = (fin_xf >= CELL-.5f && fin_xf < XRES-CELL-.5f);
-					bool y_ok = (fin_yf >= CELL-.5f && fin_yf < YRES-CELL-.5f);
+					bool x_ok = (fin_xf >= CELL-.5f && fin_xf < sim.xres-CELL-.5f);
+					bool y_ok = (fin_yf >= CELL-.5f && fin_yf < sim.yres-CELL-.5f);
 					if (!x_ok)
-						fin_xf = remainder_p(fin_xf-CELL+.5f, XRES-CELL*2.0f)+CELL-.5f;
+						fin_xf = remainder_p(fin_xf-CELL+.5f, sim.xres-CELL*2.0f)+CELL-.5f;
 					if (!y_ok)
-						fin_yf = remainder_p(fin_yf-CELL+.5f, YRES-CELL*2.0f)+CELL-.5f;
+						fin_yf = remainder_p(fin_yf-CELL+.5f, sim.yres-CELL*2.0f)+CELL-.5f;
 				}
 				fin_x = (int)(fin_xf+0.5f);
 				fin_y = (int)(fin_yf+0.5f);
@@ -2307,7 +2329,7 @@ void SimulationImpl::UpdateParticles(int start, int end)
 		auto y = int(parts[i].y+0.5f);
 
 		// Kill a particle off screen
-		if (x<CELL || y<CELL || x>=XRES-CELL || y>=YRES-CELL)
+		if (x<CELL || y<CELL || x>=xres-CELL || y>=yres-CELL)
 		{
 			kill_part(i);
 			continue;
@@ -2766,7 +2788,7 @@ bool SimulationImpl::TransitionPhase(int i, const Neighbourhood &neighbourhood)
 			ny = y/CELL + 1;
 		else
 			ny = y/CELL;
-		if (nx>=0 && ny>=0 && nx<XCELLS && ny<YCELLS)
+		if (nx>=0 && ny>=0 && nx<xcells && ny<ycells)
 		{
 			if (t!=PT_SPRK)
 			{
@@ -2897,17 +2919,17 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 		int ny = (int)((float)parts[i].y+0.5f);
 		if (edgeMode == EDGE_LOOP)
 		{
-			bool x_ok = (nx >= CELL && nx < XRES-CELL);
-			bool y_ok = (ny >= CELL && ny < YRES-CELL);
+			bool x_ok = (nx >= CELL && nx < xres-CELL);
+			bool y_ok = (ny >= CELL && ny < yres-CELL);
 			int oldnx = nx, oldny = ny;
 			if (!x_ok)
 			{
-				parts[i].x = remainder_p(parts[i].x-CELL+.5f, XRES-CELL*2.0f)+CELL-.5f;
+				parts[i].x = remainder_p(parts[i].x-CELL+.5f, xres-CELL*2.0f)+CELL-.5f;
 				nx = (int)((float)parts[i].x+0.5f);
 			}
 			if (!y_ok)
 			{
-				parts[i].y = remainder_p(parts[i].y-CELL+.5f, YRES-CELL*2.0f)+CELL-.5f;
+				parts[i].y = remainder_p(parts[i].y-CELL+.5f, yres-CELL*2.0f)+CELL-.5f;
 				ny = (int)((float)parts[i].y+0.5f);
 			}
 
@@ -2943,7 +2965,7 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 				pmap[y][x] = 0;
 			else if (photons[y][x] && ID(photons[y][x]) == i)
 				photons[y][x] = 0;
-			if (nx<CELL || nx>=XRES-CELL || ny<CELL || ny>=YRES-CELL)
+			if (nx<CELL || nx>=xres-CELL || ny<CELL || ny>=yres-CELL)
 			{
 				kill_part(i);
 				return;
@@ -3197,7 +3219,7 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 						rt = int(parts[i].tmp*0.20f+5.0f);
 
 					auto nx = -1, ny = -1;
-					for (auto j=clear_x+r; j>=0 && j>=clear_x-rt && j<clear_x+rt && j<XRES; j+=r)
+					for (auto j=clear_x+r; j>=0 && j>=clear_x-rt && j<clear_x+rt && j<xres; j+=r)
 					{
 						if ((TYP(pmap[fin_y][j])!=t || bmap[fin_y/CELL][j/CELL])
 							&& (s=do_move(i, x, y, (float)j, fin_yf)))
@@ -3220,7 +3242,7 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 					r = (parts[i].vy>0) ? 1 : -1;
 
 					if (s==1)
-						for (auto j=ny+r; j>=0 && j<YRES && j>=ny-rt && j<ny+rt; j+=r)
+						for (auto j=ny+r; j>=0 && j<yres && j>=ny-rt && j<ny+rt; j+=r)
 						{
 							if ((TYP(pmap[j][nx])!=t || bmap[j/CELL][nx/CELL]) && do_move(i, nx, ny, (float)nx, (float)j))
 								break;
@@ -3277,7 +3299,7 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 						// Check whether movement is allowed
 						nx = (int)(nxf+0.5f);
 						ny = (int)(nyf+0.5f);
-						if (nx<0 || ny<0 || nx>=XRES || ny >=YRES)
+						if (nx<0 || ny<0 || nx>=xres || ny >=yres)
 							break;
 						if (TYP(pmap[ny][nx])!=t || bmap[ny/CELL][nx/CELL])
 						{
@@ -3314,7 +3336,7 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 							nyf += pGravY;
 							nx = (int)(nxf+0.5f);
 							ny = (int)(nyf+0.5f);
-							if (nx<0 || ny<0 || nx>=XRES || ny>=YRES)
+							if (nx<0 || ny<0 || nx>=xres || ny>=yres)
 								break;
 							// If the space is anything except the same element (a wall, empty space, or occupied by a particle of a different element), try to move into it
 							if (TYP(pmap[ny][nx])!=t || bmap[ny/CELL][nx/CELL])
@@ -3347,9 +3369,10 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 void Simulation::RecalcFreeParticles(bool do_life_dec)
 {
 	FrameTime::Span span(frameTime, "Simulation::RecalcFreeParticles");
-	memset(pmap, 0, sizeof(pmap));
-	memset(pmap_count, 0, sizeof(pmap_count));
-	memset(photons, 0, sizeof(photons));
+	// only the rows in use, the rest is always empty
+	memset(pmap, 0, sizeof(pmap[0]) * yres);
+	memset(pmap_count, 0, sizeof(pmap_count[0]) * yres);
+	memset(photons, 0, sizeof(photons[0]) * yres);
 
 	NUM_PARTS = 0;
 	auto &sd = SimulationData::CRef();
@@ -3365,7 +3388,7 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 		auto x = int(parts[i].x+0.5f);
 		auto y = int(parts[i].y+0.5f);
 		bool inBounds = false;
-		if (x>=0 && y>=0 && x<XRES && y<YRES)
+		if (x>=0 && y>=0 && x<xres && y<yres)
 		{
 			if (elements[t].Properties & TYPE_ENERGY)
 				photons[y][x] = PMAP(i, t);
@@ -3453,7 +3476,7 @@ void Simulation::SimulateGoL()
 		}
 		auto x = int(part.x + 0.5f);
 		auto y = int(part.y + 0.5f);
-		if (x < CELL || y < CELL || x >= XRES - CELL || y >= YRES - CELL)
+		if (x < CELL || y < CELL || x >= xres - CELL || y >= yres - CELL)
 		{
 			continue;
 		}
@@ -3476,8 +3499,8 @@ void Simulation::SimulateGoL()
 						//   into account. The fact that the GOL space is 2 CELL's worth
 						//   narrower in both dimensions than the simulation area makes
 						//   this a bit awkward.
-						int ax = ((x + xx + XRES - 3 * CELL) % (XRES - 2 * CELL)) + CELL;
-						int ay = ((y + yy + YRES - 3 * CELL) % (YRES - 2 * CELL)) + CELL;
+						int ax = ((x + xx + xres - 3 * CELL) % (xres - 2 * CELL)) + CELL;
+						int ay = ((y + yy + yres - 3 * CELL) % (yres - 2 * CELL)) + CELL;
 						if (pmap[ay][ax] && TYP(pmap[ay][ax]) != PT_LIFE)
 						{
 							continue;
@@ -3523,9 +3546,9 @@ void Simulation::SimulateGoL()
 			}
 		}
 	}
-	for (int y = CELL; y < YRES - CELL; ++y)
+	for (int y = CELL; y < yres - CELL; ++y)
 	{
-		for (int x = CELL; x < XRES - CELL; ++x)
+		for (int x = CELL; x < xres - CELL; ++x)
 		{
 			int r = pmap[y][x];
 			if (r && TYP(r) != PT_LIFE)
@@ -3588,8 +3611,8 @@ void Simulation::SimulateGoL()
 								int yy = (createFromEntry >> 26) & 3;
 								if (xx == 3) xx = -1;
 								if (yy == 3) yy = -1;
-								int ax = ((x - xx + XRES - 3 * CELL) % (XRES - 2 * CELL)) + CELL;
-								int ay = ((y - yy + YRES - 3 * CELL) % (YRES - 2 * CELL)) + CELL;
+								int ax = ((x - xx + xres - 3 * CELL) % (xres - 2 * CELL)) + CELL;
+								int ay = ((y - yy + yres - 3 * CELL) % (yres - 2 * CELL)) + CELL;
 								auto &sample = parts[ID(pmap[ay][ax])];
 								parts[i].dcolour = sample.dcolour;
 								parts[i].tmp = sample.tmp;
@@ -3604,9 +3627,9 @@ void Simulation::SimulateGoL()
 			}
 		}
 	}
-	for (int y = CELL; y < YRES - CELL; ++y)
+	for (int y = CELL; y < yres - CELL; ++y)
 	{
-		for (int x = CELL; x < XRES - CELL; ++x)
+		for (int x = CELL; x < xres - CELL; ++x)
 		{
 			int r = pmap[y][x];
 			if (r && TYP(r) == PT_LIFE && parts[ID(r)].tmp2 <= 0)
@@ -3623,12 +3646,12 @@ void Simulation::CheckStacking()
 	auto &elements = sd.elements;
 	bool excessive_stacking_found = false;
 	force_stacking_check = false;
-	for (int y = 0; y < YRES; y++)
+	for (int y = 0; y < yres; y++)
 	{
-		for (int x = 0; x < XRES; x++)
+		for (int x = 0; x < xres; x++)
 		{
 			// Use a threshold, since some particle stacking can be normal (e.g. BIZR + FILT)
-			// Setting pmap_count[y][x] > NPART means BHOL will form in that spot
+			// Setting pmap_count[y][x] > parts.limit means BHOL will form in that spot
 			if (pmap_count[y][x]>5)
 			{
 				if (bmap[y/CELL][x/CELL]==WL_EHOLE)
@@ -3636,13 +3659,13 @@ void Simulation::CheckStacking()
 					// Allow more stacking in E-hole
 					if (pmap_count[y][x]>1500)
 					{
-						pmap_count[y][x] = pmap_count[y][x] + NPART;
+						pmap_count[y][x] = pmap_count[y][x] + parts.limit;
 						excessive_stacking_found = 1;
 					}
 				}
 				else if (pmap_count[y][x]>1500 || (unsigned int)rng.between(0, 1599) <= (pmap_count[y][x]+100))
 				{
-					pmap_count[y][x] = pmap_count[y][x] + NPART;
+					pmap_count[y][x] = pmap_count[y][x] + parts.limit;
 					excessive_stacking_found = true;
 				}
 			}
@@ -3657,18 +3680,18 @@ void Simulation::CheckStacking()
 				int t = parts[i].type;
 				int x = (int)(parts[i].x+0.5f);
 				int y = (int)(parts[i].y+0.5f);
-				if (x>=0 && y>=0 && x<XRES && y<YRES && !(elements[t].Properties&TYPE_ENERGY))
+				if (x>=0 && y>=0 && x<xres && y<yres && !(elements[t].Properties&TYPE_ENERGY))
 				{
-					if (pmap_count[y][x]>=NPART)
+					if (pmap_count[y][x]>=unsigned(parts.limit))
 					{
-						if (pmap_count[y][x]>NPART)
+						if (pmap_count[y][x]>unsigned(parts.limit))
 						{
 							//@ stacking -> NBHL
 							create_part(i, x, y, PT_NBHL);
 							parts[i].temp = MAX_TEMP;
-							parts[i].tmp = pmap_count[y][x]-NPART;//strength of grav field
+							parts[i].tmp = pmap_count[y][x]-parts.limit;//strength of grav field
 							if (parts[i].tmp>51200) parts[i].tmp = 51200;
-							pmap_count[y][x] = NPART;
+							pmap_count[y][x] = parts.limit;
 						}
 						else
 						{
@@ -3683,7 +3706,7 @@ void Simulation::CheckStacking()
 
 void Simulation::UpdateGravityMask()
 {
-	for (auto p : CELLS.OriginRect())
+	for (auto p : cells.OriginRect())
 	{
 		gravIn.mask[p] = 0;
 	}
@@ -3697,7 +3720,7 @@ void Simulation::UpdateGravityMask()
 				if ((o.X + o.Y) & 1) // i.e. immediate neighbours but not diagonal ones
 				{
 					auto q = p + o;
-					if (CELLS.OriginRect().Contains(q))
+					if (cells.OriginRect().Contains(q))
 					{
 						toCheck.push(q);
 					}
@@ -3705,15 +3728,15 @@ void Simulation::UpdateGravityMask()
 			}
 		}
 	};
-	for (auto x = 0; x < CELLS.X; ++x)
+	for (auto x = 0; x < cells.X; ++x)
 	{
 		check({ x, 0           });
-		check({ x, CELLS.Y - 1 });
+		check({ x, cells.Y - 1 });
 	}
-	for (auto y = 1; y < CELLS.Y - 1; ++y) // corners already checked in the previous loop
+	for (auto y = 1; y < cells.Y - 1; ++y) // corners already checked in the previous loop
 	{
 		check({ 0          , y });
-		check({ CELLS.X - 1, y });
+		check({ cells.X - 1, y });
 	}
 	while (!toCheck.empty())
 	{
@@ -3772,9 +3795,9 @@ void Simulation::BeforeSim(bool willUpdate)
 	if (willUpdate)
 	{
 		// decrease wall conduction, make walls block air and ambient heat
-		for (int y = 0; y < YCELLS; y++)
+		for (int y = 0; y < ycells; y++)
 		{
-			for (int x = 0; x < XCELLS; x++)
+			for (int x = 0; x < xcells; x++)
 			{
 				if (emap[y][x])
 					emap[y][x] --;
@@ -3793,16 +3816,16 @@ void Simulation::BeforeSim(bool willUpdate)
 		if (elementCount[PT_LOVE] > 0 || elementCount[PT_LOLZ] > 0)
 		{
 			int nx, nnx, ny, nny, r, rt;
-			for (ny=0; ny<YRES-4; ny++)
+			for (ny=0; ny<yres-4; ny++)
 			{
-				for (nx=0; nx<XRES-4; nx++)
+				for (nx=0; nx<xres-4; nx++)
 				{
 					r=pmap[ny][nx];
 					if (!r)
 					{
 						continue;
 					}
-					else if ((ny<9||nx<9||ny>YRES-7||nx>XRES-10)&&(parts[ID(r)].type==PT_LOVE||parts[ID(r)].type==PT_LOLZ))
+					else if ((ny<9||nx<9||ny>yres-7||nx>xres-10)&&(parts[ID(r)].type==PT_LOVE||parts[ID(r)].type==PT_LOLZ))
 						kill_part(ID(r));
 					else if (parts[ID(r)].type==PT_LOVE)
 					{
@@ -3814,16 +3837,16 @@ void Simulation::BeforeSim(bool willUpdate)
 					}
 				}
 			}
-			for (nx=9; nx<=XRES-18; nx++)
+			for (nx=9; nx<=xres-18; nx++)
 			{
-				for (ny=9; ny<=YRES-7; ny++)
+				for (ny=9; ny<=yres-7; ny++)
 				{
 					if (Element_LOVE_love[nx/9][ny/9]==1)
 					{
 						for ( nnx=0; nnx<9; nnx++)
 							for ( nny=0; nny<9; nny++)
 							{
-								if (ny+nny>0&&ny+nny<YRES&&nx+nnx>=0&&nx+nnx<XRES)
+								if (ny+nny>0&&ny+nny<yres&&nx+nnx>=0&&nx+nnx<xres)
 								{
 									rt=pmap[ny+nny][nx+nnx];
 									if (!rt&&Element_LOVE_RuleTable[nnx][nny]==1)
@@ -3841,7 +3864,7 @@ void Simulation::BeforeSim(bool willUpdate)
 						for ( nnx=0; nnx<9; nnx++)
 							for ( nny=0; nny<9; nny++)
 							{
-								if (ny+nny>0&&ny+nny<YRES&&nx+nnx>=0&&nx+nnx<XRES)
+								if (ny+nny>0&&ny+nny<yres&&nx+nnx>=0&&nx+nnx<xres)
 								{
 									rt=pmap[ny+nny][nx+nnx];
 									if (!rt&&Element_LOLZ_RuleTable[nny][nnx]==1)
@@ -3862,9 +3885,9 @@ void Simulation::BeforeSim(bool willUpdate)
 		// make WIRE work
 		if(elementCount[PT_WIRE] > 0)
 		{
-			for (int nx = 0; nx < XRES; nx++)
+			for (int nx = 0; nx < xres; nx++)
 			{
-				for (int ny = 0; ny < YRES; ny++)
+				for (int ny = 0; ny < yres; ny++)
 				{
 					int r = pmap[ny][nx];
 					if (!r)
@@ -3976,7 +3999,7 @@ void Simulation::EnableNewtonianGravity(bool enable)
 	}
 	if (!grav && enable)
 	{
-		grav = Gravity::Create();
+		grav = Gravity::Create(cells);
 		auto oldGravIn = gravIn;
 		DispatchNewtonianGravity();
 		// gravIn is now potentially garbage, set it again
@@ -3984,5 +4007,5 @@ void Simulation::EnableNewtonianGravity(bool enable)
 	}
 }
 
-// we want XRES * YRES <= (1 << (31 - PMAPBITS)), but we do a division because multiplication could silently overflow
-static_assert(uint32_t(XRES) <= (UINT32_C(1) << (31 - PMAPBITS)) / uint32_t(YRES), "not enough space in pmap");
+// we want xres * yres <= (1 << (31 - PMAPBITS)), but we do a division because multiplication could silently overflow
+static_assert(uint32_t(MAX_XRES) <= (UINT32_C(1) << (31 - PMAPBITS)) / uint32_t(MAX_YRES), "not enough space in pmap");

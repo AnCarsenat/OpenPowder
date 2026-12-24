@@ -98,7 +98,7 @@ static int update(UPDATE_FUNC_ARGS)
 							parts[ID(r)].ctype = 0x10000000 + int(round(photonWl) - MIN_PRESSURE);
 							nx += rx;
 							ny += ry;
-							if (nx < 0 || ny < 0 || nx >= XRES || ny >= YRES)
+							if (nx < 0 || ny < 0 || nx >= sim->xres || ny >= sim->yres)
 								break;
 							r = pmap[ny][nx];
 						}

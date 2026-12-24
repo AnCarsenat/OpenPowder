@@ -19,6 +19,20 @@ constexpr int XRES   = RES.X;
 constexpr int YRES   = RES.Y;
 constexpr int NPART  = XRES * YRES;
 
+// CELLS and everything derived from it above is the size of the simulation in the official game, and also
+// the only size that the official server accepts. Simulations can have a different size at run time, up to
+// this one; see Simulation::SetWorldSize. The size of a save has to fit in one byte along both dimensions.
+constexpr Vec2<int> MAXCELLS = Vec2(255, 160);
+static_assert(MAXCELLS.X <= 255 && MAXCELLS.Y <= 255);
+constexpr Vec2<int> MAXRES = MAXCELLS * CELL;
+
+constexpr int MAX_XCELLS = MAXCELLS.X;
+constexpr int MAX_YCELLS = MAXCELLS.Y;
+constexpr int MAX_NCELL  = MAX_XCELLS * MAX_YCELLS;
+constexpr int MAX_XRES   = MAXRES.X;
+constexpr int MAX_YRES   = MAXRES.Y;
+constexpr int MAX_NPART  = MAX_XRES * MAX_YRES;
+
 constexpr int XCNTR = XRES / 2;
 constexpr int YCNTR = YRES / 2;
 

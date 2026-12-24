@@ -22,7 +22,7 @@ static void defaultPerformDraw(SimTool *tool, Simulation *sim, const Brush &brus
 	for (ui::Point off : brush)
 	{
 		ui::Point coords = position + off;
-		if (coords.X >= 0 && coords.Y >= 0 && coords.X < XRES && coords.Y < YRES)
+		if (coords.X >= 0 && coords.Y >= 0 && coords.X < sim->xres && coords.Y < sim->yres)
 		{
 			tool->CallPerform(sim, coords, position);
 		}

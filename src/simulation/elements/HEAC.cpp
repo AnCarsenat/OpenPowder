@@ -126,7 +126,7 @@ static int update(UPDATE_FUNC_ARGS)
 		{
 			rry = ry * rad;
 			rrx = rx * rad;
-			if (x+rrx >= 0 && x+rrx < XRES && y+rry >= 0 && y+rry < YRES && !CheckLine(sim, x, y, x+rrx, y+rry, [&sd](Simulation* sim, int p) {
+			if (x+rrx >= 0 && x+rrx < sim->xres && y+rry >= 0 && y+rry < sim->yres && !CheckLine(sim, x, y, x+rrx, y+rry, [&sd](Simulation* sim, int p) {
 						return p && sd.IsHeatInsulator(sim->parts[ID(p)]);
 						}))
 			{
@@ -160,7 +160,7 @@ static int update(UPDATE_FUNC_ARGS)
 			{
 				rry = ry * rad;
 				rrx = rx * rad;
-				if (x+rrx >= 0 && x+rrx < XRES && y+rry >= 0 && y+rry < YRES && !CheckLine(sim, x, y, x+rrx, y+rry, [&sd](Simulation* sim, int p) {
+				if (x+rrx >= 0 && x+rrx < sim->xres && y+rry >= 0 && y+rry < sim->yres && !CheckLine(sim, x, y, x+rrx, y+rry, [&sd](Simulation* sim, int p) {
 							return p && sd.IsHeatInsulator(sim->parts[ID(p)]);
 							}))
 				{

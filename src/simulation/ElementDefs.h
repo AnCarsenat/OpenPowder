@@ -45,7 +45,7 @@ struct RenderableSimulation;
 struct GraphicsFuncContext;
 struct Particle;
 
-#define UPDATE_FUNC_ARGS Simulation* sim, int i, int x, int y, int surround_space, int nt, Parts &parts, int pmap[YRES][XRES]
+#define UPDATE_FUNC_ARGS Simulation* sim, int i, int x, int y, int surround_space, int nt, Parts &parts, int pmap[MAX_YRES][MAX_XRES]
 #define UPDATE_FUNC_SUBCALL_ARGS sim, i, x, y, surround_space, nt, parts, pmap
 
 #define GRAPHICS_FUNC_ARGS GraphicsFuncContext &gfctx, const Particle *cpart, int nx, int ny, int *pixel_mode, int* cola, int *colr, int *colg, int *colb, int *firea, int *firer, int *fireg, int *fireb
@@ -82,15 +82,5 @@ constexpr int PMAPID(int id)
 	return id << PMAPBITS;
 }
 constexpr int PT_NUM = 1 << PMAPBITS;
-
-constexpr bool InBounds(int x, int y)
-{
-	return RES.OriginRect().Contains({ x, y });
-}
-
-constexpr bool InCellBounds(int x, int y)
-{
-	return CELLS.OriginRect().Contains({ x, y });
-}
 
 struct playerst;

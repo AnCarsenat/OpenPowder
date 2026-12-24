@@ -83,7 +83,7 @@ static int update(UPDATE_FUNC_ARGS)
 		{
 			for (auto ry = -1; ry <= 1; ry++)
 			{
-				if (x+rx>=0 && y+ry>=0 && x+rx<XRES && y+ry<YRES)
+				if (x+rx>=0 && y+ry>=0 && x+rx<sim->xres && y+ry<sim->yres)
 				{
 					auto r = sim->photons[y+ry][x+rx];
 					if (!r || (restrictElement && ((TYP(r) == restrictElement) == (parts[i].tmp2 == 1))))

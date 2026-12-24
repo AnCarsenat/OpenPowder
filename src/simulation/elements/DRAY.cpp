@@ -82,7 +82,7 @@ static int update(UPDATE_FUNC_ARGS)
 					for (int xStep = rx*-1, yStep = ry*-1, xCurrent = x+xStep, yCurrent = y+yStep; ; xCurrent+=xStep, yCurrent+=yStep)
 					{
 						// Out of bounds, stop looking and don't copy anything
-						if (!InBounds(xCurrent, yCurrent))
+						if (!sim->InBounds(xCurrent, yCurrent))
 							break;
 						int rr;
 						// haven't found a particle yet, keep looking for one
@@ -121,7 +121,7 @@ static int update(UPDATE_FUNC_ARGS)
 					// now, actually copy the particles
 					partsRemaining = localCopyLength + 1;
 					int type, p;
-					for (int xStep = rx*-1, yStep = ry*-1, xCurrent = x+xStep, yCurrent = y+yStep; InBounds(xCopyTo, yCopyTo) && --partsRemaining; xCurrent+=xStep, yCurrent+=yStep, xCopyTo+=xStep, yCopyTo+=yStep)
+					for (int xStep = rx*-1, yStep = ry*-1, xCurrent = x+xStep, yCurrent = y+yStep; sim->InBounds(xCopyTo, yCopyTo) && --partsRemaining; xCurrent+=xStep, yCurrent+=yStep, xCopyTo+=xStep, yCopyTo+=yStep)
 					{
 						// get particle to copy
 						if (isEnergy)

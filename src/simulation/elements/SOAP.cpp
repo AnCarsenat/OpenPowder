@@ -9,10 +9,10 @@ void Element_SOAP_neighourLoop(const RenderableSimulation *sim, float &dx, float
 {
 	if (sim->edgeMode == EDGE_LOOP)
 	{
-		if (dx >= (XRES / 2 - CELL)) dx -= XRES - 2 * CELL;
-		if (dy >= (YRES / 2 - CELL)) dy -= YRES - 2 * CELL;
-		if (dx < -(XRES / 2 - CELL)) dx += XRES - 2 * CELL;
-		if (dy < -(YRES / 2 - CELL)) dy += YRES - 2 * CELL;
+		if (dx >= (sim->xres / 2 - CELL)) dx -= sim->xres - 2 * CELL;
+		if (dy >= (sim->yres / 2 - CELL)) dy -= sim->yres - 2 * CELL;
+		if (dx < -(sim->xres / 2 - CELL)) dx += sim->xres - 2 * CELL;
+		if (dy < -(sim->yres / 2 - CELL)) dy += sim->yres - 2 * CELL;
 	}
 }
 
@@ -65,20 +65,20 @@ void Element::Element_SOAP()
 	ChangeType = &changeType;
 }
 
-static bool validIndex(int i)
+static bool validIndex(const Simulation *sim, int i)
 {
-	return i >= 0 && i < NPART;
+	return i >= 0 && i < sim->parts.limit;
 }
 
 void Element_SOAP_detach(Simulation * sim, int i)
 {
-	if ((sim->parts[i].ctype&2) == 2 && validIndex(sim->parts[i].tmp) && sim->parts[sim->parts[i].tmp].type == PT_SOAP)
+	if ((sim->parts[i].ctype&2) == 2 && validIndex(sim, sim->parts[i].tmp) && sim->parts[sim->parts[i].tmp].type == PT_SOAP)
 	{
 		if ((sim->parts[sim->parts[i].tmp].ctype&4) == 4)
 			sim->parts[sim->parts[i].tmp].ctype ^= 4;
 	}
 
-	if ((sim->parts[i].ctype&4) == 4 && validIndex(sim->parts[i].tmp2) && sim->parts[sim->parts[i].tmp2].type == PT_SOAP)
+	if ((sim->parts[i].ctype&4) == 4 && validIndex(sim, sim->parts[i].tmp2) && sim->parts[sim->parts[i].tmp2].type == PT_SOAP)
 	{
 		if ((sim->parts[sim->parts[i].tmp2].ctype&2) == 2)
 			sim->parts[sim->parts[i].tmp2].ctype ^= 2;
@@ -121,7 +121,7 @@ static int update(UPDATE_FUNC_ARGS)
 	if (parts[i].ctype&1)
 	{
 		// reset invalid SOAP links
-		if (!validIndex(parts[i].tmp) || !validIndex(parts[i].tmp2))
+		if (!validIndex(sim, parts[i].tmp) || !validIndex(sim, parts[i].tmp2))
 		{
 			parts[i].tmp = parts[i].tmp2 = parts[i].ctype = 0;
 			return 0;
@@ -140,7 +140,7 @@ static int update(UPDATE_FUNC_ARGS)
 						if (parts[target].ctype&2)
 						{
 							target = parts[target].tmp;
-							if (!validIndex(target))
+							if (!validIndex(sim, target))
 							{
 								break;
 							}
@@ -149,7 +149,7 @@ static int update(UPDATE_FUNC_ARGS)
 						if (parts[target].ctype&4)
 						{
 							target = parts[target].tmp2;
-							if (!validIndex(target))
+							if (!validIndex(sim, target))
 							{
 								break;
 							}
@@ -159,7 +159,7 @@ static int update(UPDATE_FUNC_ARGS)
 				}
 				if ((parts[i].ctype&6) != 6)
 					parts[i].ctype = 0;
-				if (validIndex(parts[i].tmp) && (parts[i].ctype&6) == 6 && (parts[parts[i].tmp].ctype&6) == 6 && parts[parts[i].tmp].tmp == i)
+				if (validIndex(sim, parts[i].tmp) && (parts[i].ctype&6) == 6 && (parts[parts[i].tmp].ctype&6) == 6 && parts[parts[i].tmp].tmp == i)
 					Element_SOAP_detach(sim, i);
 			}
 			parts[i].vy = (parts[i].vy-0.1f)*0.5f;
@@ -212,7 +212,7 @@ static int update(UPDATE_FUNC_ARGS)
 									int buf = parts[i].tmp;
 
 									parts[i].tmp = ID(r);
-									if (validIndex(buf) && parts[buf].type == PT_SOAP)
+									if (validIndex(sim, buf) && parts[buf].type == PT_SOAP)
 										parts[buf].tmp2 = ID(r);
 									parts[ID(r)].tmp2 = i;
 									parts[ID(r)].tmp = buf;
@@ -220,9 +220,9 @@ static int update(UPDATE_FUNC_ARGS)
 								}
 								else if (parts[ID(r)].ctype == 7 && parts[i].tmp != ID(r) && parts[i].tmp2 != ID(r))
 								{
-									if (validIndex(parts[i].tmp) && parts[parts[i].tmp].type == PT_SOAP)
+									if (validIndex(sim, parts[i].tmp) && parts[parts[i].tmp].type == PT_SOAP)
 										parts[parts[i].tmp].tmp2 = parts[ID(r)].tmp2;
-									if (validIndex(parts[ID(r)].tmp2) && parts[parts[ID(r)].tmp2].type == PT_SOAP)
+									if (validIndex(sim, parts[ID(r)].tmp2) && parts[parts[ID(r)].tmp2].type == PT_SOAP)
 										parts[parts[ID(r)].tmp2].tmp = parts[i].tmp;
 									parts[ID(r)].tmp2 = i;
 									parts[i].tmp = ID(r);
@@ -233,7 +233,7 @@ static int update(UPDATE_FUNC_ARGS)
 				}
 			}
 		}
-		if(parts[i].ctype&2 && validIndex(parts[i].tmp))
+		if(parts[i].ctype&2 && validIndex(sim, parts[i].tmp))
 		{
 			float d, dx, dy;
 			dx = parts[i].x - parts[parts[i].tmp].x;
@@ -245,11 +245,11 @@ static int update(UPDATE_FUNC_ARGS)
 			parts[i].vx += dx*d;
 			parts[i].vy += dy*d;
 			if ((parts[parts[i].tmp].ctype&2) && (parts[parts[i].tmp].ctype&1)
-					&& validIndex(parts[parts[i].tmp].tmp)
+					&& validIndex(sim, parts[parts[i].tmp].tmp)
 					&& (parts[parts[parts[i].tmp].tmp].ctype&2) && (parts[parts[parts[i].tmp].tmp].ctype&1))
 			{
 				int ii = parts[parts[parts[i].tmp].tmp].tmp;
-				if (validIndex(ii))
+				if (validIndex(sim, ii))
 				{
 					dx = parts[ii].x - parts[parts[i].tmp].x;
 					dy = parts[ii].y - parts[parts[i].tmp].y;

@@ -29,7 +29,7 @@ void Renderer::RenderSimulation()
 
 	if (displayMode & DISPLAY_PERS)
 	{
-		std::transform(video.RowIterator({ 0, 0 }), video.RowIterator({ 0, YRES }), persistentVideo.begin(), [](pixel p) {
+		std::transform(video.RowIterator({ 0, 0 }), video.RowIterator({ 0, sim->yres }), persistentVideo.begin(), [](pixel p) {
 			return RGB::Unpack(p).Decay().Pack();
 		});
 	}
@@ -42,7 +42,7 @@ void Renderer::RenderSimulation()
 	if (displayMode & DISPLAY_WARP)
 	{
 		warpVideo = video;
-		std::fill_n(video.data(), WINDOWW * YRES, 0);
+		std::fill_n(video.data(), RendererFrameSize.X * sim->yres, 0);
 		render_gravlensing(warpVideo);
 	}
 }
@@ -59,15 +59,15 @@ void Renderer::ApproximateAccumulation()
 
 void Renderer::render_gravlensing(const RendererFrame &source)
 {
-	for (auto p : RES.OriginRect())
+	for (auto p : sim->res.OriginRect())
 	{
 		auto cp = p / CELL;
 		auto rp = Vec2{ int(p.X - sim->gravOut.forceX[cp] * 0.75f  + 0.5f), int(p.Y - sim->gravOut.forceY[cp] * 0.75f  + 0.5f) };
 		auto gp = Vec2{ int(p.X - sim->gravOut.forceX[cp] * 0.875f + 0.5f), int(p.Y - sim->gravOut.forceY[cp] * 0.875f + 0.5f) };
 		auto bp = Vec2{ int(p.X - sim->gravOut.forceX[cp]          + 0.5f), int(p.Y - sim->gravOut.forceY[cp]          + 0.5f) };
-		if (RES.OriginRect().Contains(rp) &&
-		    RES.OriginRect().Contains(gp) &&
-		    RES.OriginRect().Contains(bp))
+		if (sim->res.OriginRect().Contains(rp) &&
+		    sim->res.OriginRect().Contains(gp) &&
+		    sim->res.OriginRect().Contains(bp))
 		{
 			auto v = RGB::Unpack(video[p]);
 			video[p] = RGB(
@@ -260,8 +260,8 @@ void Renderer::render_parts()
 		int gs4 = gridSize*4;
 		if (gs4 > 0) // prevent a division by 0
 		{
-			for (ny=0; ny<YRES; ny++)
-				for (nx=0; nx<XRES; nx++)
+			for (ny=0; ny<sim->yres; ny++)
+				for (nx=0; nx<sim->xres; nx++)
 				{
 					if (gridCheckerboard)
 					{
@@ -294,7 +294,7 @@ void Renderer::render_parts()
 			nx = (int)(sim->parts[i].x+0.5f);
 			ny = (int)(sim->parts[i].y+0.5f);
 
-			if(nx >= XRES || nx < 0 || ny >= YRES || ny < 0)
+			if(nx >= sim->xres || nx < 0 || ny >= sim->yres || ny < 0)
 				return;
 
 			// Don't draw a particle if there's an energy particle on top, except for stickmen
@@ -539,7 +539,7 @@ void Renderer::render_parts()
 				{
 					if (t==PT_SOAP)
 					{
-						if ((parts[i].ctype&3) == 3 && parts[i].tmp >= 0 && parts[i].tmp < NPART)
+						if ((parts[i].ctype&3) == 3 && parts[i].tmp >= 0 && parts[i].tmp < sim->parts.limit)
 						{
 							auto dx = parts[parts[i].tmp].x - nx;
 							auto dy = parts[parts[i].tmp].y - ny;
@@ -879,7 +879,7 @@ void Renderer::render_parts()
 						drad = (float(orbl[r]) * std::numbers::pi_v<float> / 180.0f) * std::numbers::sqrt2_v<float>;
 						nxo = int(ddist * cos(drad));
 						nyo = int(ddist * sin(drad));
-						if (ny+nyo>0 && ny+nyo<YRES && nx+nxo>0 && nx+nxo<XRES && TYP(sim->pmap[ny+nyo][nx+nxo]) != PT_PRTI)
+						if (ny+nyo>0 && ny+nyo<sim->yres && nx+nxo>0 && nx+nxo<sim->xres && TYP(sim->pmap[ny+nyo][nx+nxo]) != PT_PRTI)
 							AddPixel({ nx+nxo, ny+nyo }, RGBA(colr, colg, colb, 255-orbd[r]));
 					}
 				}
@@ -897,7 +897,7 @@ void Renderer::render_parts()
 						drad = (float(orbl[r]) * std::numbers::pi_v<float> / 180.0f) * std::numbers::sqrt2_v<float>;
 						nxo = int(ddist * cos(drad));
 						nyo = int(ddist * sin(drad));
-						if (ny+nyo>0 && ny+nyo<YRES && nx+nxo>0 && nx+nxo<XRES && TYP(sim->pmap[ny+nyo][nx+nxo]) != PT_PRTO)
+						if (ny+nyo>0 && ny+nyo<sim->yres && nx+nxo>0 && nx+nxo<sim->xres && TYP(sim->pmap[ny+nyo][nx+nxo]) != PT_PRTO)
 							AddPixel({ nx+nxo, ny+nyo }, RGBA(colr, colg, colb, 255-orbd[r]));
 					}
 				}
@@ -988,8 +988,8 @@ void Renderer::draw_other() // EMP effect
 		if (g>255) g=255;
 		if (b>255) g=255;
 		if (a>255) a=255;
-		for (j=0; j<YRES; j++)
-			for (i=0; i<XRES; i++)
+		for (j=0; j<sim->yres; j++)
+			for (i=0; i<sim->xres; i++)
 			{
 				BlendPixel({ i, j }, RGBA(r, g, b, a));
 			}
@@ -1002,7 +1002,7 @@ void Renderer::draw_grav_zones()
 	{
 		return;
 	}
-	for (auto p : CELLS.OriginRect())
+	for (auto p : sim->cells.OriginRect())
 	{
 		if (sim->gravIn.mask[p])
 		{
@@ -1021,7 +1021,7 @@ void Renderer::draw_grav()
 	{
 		return;
 	}
-	for (auto p : CELLS.OriginRect())
+	for (auto p : sim->cells.OriginRect())
 	{
 		auto gx = sim->gravOut.forceX[p];
 		auto gy = sim->gravOut.forceY[p];
@@ -1063,8 +1063,8 @@ void Renderer::draw_air()
 	auto *vx = sim->vx;
 	auto *vy = sim->vy;
 	auto c = 0x000000_rgb;
-	for (y=0; y<YCELLS; y++)
-		for (x=0; x<XCELLS; x++)
+	for (y=0; y<sim->ycells; y++)
+		for (x=0; x<sim->xcells; x++)
 		{
 			if (displayMode & DISPLAY_AIRP)
 			{
@@ -1139,8 +1139,8 @@ void Renderer::DrawWalls()
 {
 	auto &sd = SimulationData::CRef();
 	auto &wtypes = sd.wtypes;
-	for (int y = 0; y < YCELLS; y++)
-		for (int x =0; x < XCELLS; x++)
+	for (int y = 0; y < sim->ycells; y++)
+		for (int x =0; x < sim->xcells; x++)
 			if (sim->bmap[y][x])
 			{
 				unsigned char wt = sim->bmap[y][x];
@@ -1238,7 +1238,7 @@ void Renderer::DrawWalls()
 								oldX = newX;
 								oldY = newY;
 							}
-							if (changed && (newX<0 || newX>=XRES || newY<0 || newY>=YRES))
+							if (changed && (newX<0 || newX>=sim->xres || newY<0 || newY>=sim->yres))
 								break;
 							AddPixel({ newX, newY }, 0xFFFFFF_rgb .WithAlpha(64));
 							// cache velocity and other checks so we aren't running them constantly
@@ -1395,8 +1395,8 @@ void Renderer::render_fire()
 	if(!(renderMode & FIREMODE))
 		return;
 	int i,j,x,y,r,g,b,a;
-	for (j=0; j<YCELLS; j++)
-		for (i=0; i<XCELLS; i++)
+	for (j=0; j<sim->ycells; j++)
+		for (i=0; i<sim->xcells; i++)
 		{
 			r = fire_r[j][i];
 			g = fire_g[j][i];
@@ -1415,7 +1415,7 @@ void Renderer::render_fire()
 			b *= 8;
 			for (y=-1; y<2; y++)
 				for (x=-1; x<2; x++)
-					if ((x || y) && i+x>=0 && j+y>=0 && i+x<XCELLS && j+y<YCELLS)
+					if ((x || y) && i+x>=0 && j+y>=0 && i+x<sim->xcells && j+y<sim->ycells)
 					{
 						r += fire_r[j+y][i+x];
 						g += fire_g[j+y][i+x];
@@ -1565,7 +1565,7 @@ void Renderer::AdjustHdispLimit()
 		if (sim->aheat_enable && (displayMode & DISPLAY_AIR) && (displayMode & DISPLAY_AIRH))
 		{
 			auto *hv = sim->hv;
-			for (auto p : CELLS.OriginRect())
+			for (auto p : sim->cells.OriginRect())
 			{
 				visit(p * CELL, hv[p.Y][p.X]);
 			}
@@ -1602,11 +1602,11 @@ void Renderer::Clear()
 {
 	if(displayMode & DISPLAY_PERS)
 	{
-		std::copy(persistentVideo.begin(), persistentVideo.end(), video.RowIterator({ 0, 0 }));
+		std::copy_n(persistentVideo.begin(), RendererFrameSize.X * sim->yres, video.RowIterator({ 0, 0 }));
 	}
 	else
 	{
-		std::fill_n(video.data(), WINDOWW * YRES, 0);
+		std::fill_n(video.data(), RendererFrameSize.X * sim->yres, 0);
 	}
 	AdjustHdispLimit();
 }
@@ -1717,9 +1717,9 @@ Renderer::Renderer()
 
 void Renderer::ClearAccumulation()
 {
-	std::fill(&fire_r[0][0], &fire_r[0][0] + NCELL, 0);
-	std::fill(&fire_g[0][0], &fire_g[0][0] + NCELL, 0);
-	std::fill(&fire_b[0][0], &fire_b[0][0] + NCELL, 0);
+	std::fill(&fire_r[0][0], &fire_r[0][0] + MAX_NCELL, 0);
+	std::fill(&fire_g[0][0], &fire_g[0][0] + MAX_NCELL, 0);
+	std::fill(&fire_b[0][0], &fire_b[0][0] + MAX_NCELL, 0);
 	std::fill(persistentVideo.begin(), persistentVideo.end(), 0);
 }
 

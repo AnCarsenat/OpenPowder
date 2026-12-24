@@ -4,8 +4,8 @@
 #include "common/Plane.h"
 #include <array>
 
-constexpr auto RendererFrameSize = Vec2<int>{ WINDOW.X, RES.Y };
-using RendererFrame = PlaneAdapter<std::array<pixel, WINDOW.X * RES.Y>, RendererFrameSize.X, RendererFrameSize.Y>;
+constexpr auto RendererFrameSize = Vec2<int>{ MAXRES.X + BARSIZE, MAXRES.Y };
+using RendererFrame = PlaneAdapter<std::array<pixel, RendererFrameSize.X * RendererFrameSize.Y>, RendererFrameSize.X, RendererFrameSize.Y>;
 
 struct RendererStats
 {

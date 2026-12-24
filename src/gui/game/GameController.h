@@ -166,6 +166,8 @@ public:
 	void OpenLocalBrowse();
 	void OpenOptions();
 	void OpenRenderOptions();
+	bool CheckUploadSize();
+	void SetWorldSize(Vec2<int> cells); // keeps what fits
 	void OpenSaveWindow();
 	void SaveAsCurrent();
 	void OpenStamps();

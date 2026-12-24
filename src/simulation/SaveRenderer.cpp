@@ -27,6 +27,7 @@ std::unique_ptr<VideoBuffer> SaveRenderer::Render(const GameSave *save, bool fir
 	ren->ApplySettings(rendererSettings);
 
 	sim->clear_sim();
+	sim->SetWorldSize(save->WorldSize());
 
 	sim->Load(save, true, { 0, 0 });
 	ren->ClearAccumulation();

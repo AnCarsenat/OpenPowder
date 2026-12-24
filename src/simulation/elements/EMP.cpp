@@ -130,7 +130,7 @@ void Element_EMP_Trigger(Simulation *sim, int triggerCount)
 			}
 			for (int nx =-2; nx <= 2; nx++)
 				for (int ny =-2; ny <= 2; ny++)
-					if (rx+nx>=0 && ry+ny>=0 && rx+nx<XRES && ry+ny<YRES && (rx || ry))
+					if (rx+nx>=0 && ry+ny>=0 && rx+nx<sim->xres && ry+ny<sim->yres && (rx || ry))
 					{
 						int n = sim->pmap[ry+ny][rx+nx];
 						if (!n)

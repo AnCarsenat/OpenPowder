@@ -5,6 +5,8 @@ OpenPowder is an unofficial fork of [The Powder Toy](https://github.com/The-Powd
 
 Much of what this fork adds is written with the help of AI, which the upstream project does not accept. **Do not submit code from this fork to upstream.** See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Settings has a _World size_ option: _Large_ is 1020 by 640 instead of 612 by 384, zoom out to see all of it. Large simulations can be saved to your hard drive, but the official game cannot open them and the official server does not accept them. Everything else stays compatible with both.
+
 The original readme follows.
 
 The Powder Toy - June 2026
