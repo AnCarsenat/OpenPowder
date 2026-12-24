@@ -89,6 +89,7 @@ public:
 	bool MouseWheel(int x, int y, int d);
 	bool TextInput(String text);
 	bool TextEditing(String text);
+	bool ReservedForPlayer2(int scan, bool ctrl); // true if the key currently controls STK2 rather than being a shortcut
 	bool KeyPress(int key, int scan, bool repeat, bool shift, bool ctrl, bool alt);
 	bool KeyRelease(int key, int scan, bool repeat, bool shift, bool ctrl, bool alt);
 	void Tick();

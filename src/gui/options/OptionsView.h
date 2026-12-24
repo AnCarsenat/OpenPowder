@@ -51,6 +51,7 @@ class OptionsView: public ui::Window
 	ui::Checkbox *mouseClickRequired{};
 	ui::Checkbox *includePressure{};
 	ui::Checkbox *perfectCircle{};
+	ui::Checkbox *shortcutsFollowLayout{};
 	ui::Checkbox *graveExitsConsole{};
 	ui::Checkbox *nativeClipoard{};
 	ui::Checkbox *threadedRendering{};

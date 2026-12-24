@@ -404,6 +404,9 @@ OptionsView::OptionsView() : ui::Window(ui::Point(-1, -1), ui::Point(320, 340))
 	perfectCircle = addCheckbox(0, "Perfect circle brush", "Better circle brush, without incorrect points on edges", [this] {
 		c->SetPerfectCircle(perfectCircle->GetChecked());
 	});
+	shortcutsFollowLayout = addCheckbox(0, "Shortcuts follow keyboard layout", "Use the letters printed on the keys rather than their QWERTY positions", [this] {
+		c->SetShortcutsFollowLayout(shortcutsFollowLayout->GetChecked());
+	});
 	graveExitsConsole = addCheckbox(0, "Key under Esc exits console", "Disable if that key is 0 on your keyboard", [this] {
 		c->SetGraveExitsConsole(graveExitsConsole->GetChecked());
 	});
@@ -831,6 +834,7 @@ void OptionsView::NotifySettingsChanged(OptionsModel * sender)
 	mouseClickRequired->SetChecked(sender->GetMouseClickRequired());
 	includePressure->SetChecked(sender->GetIncludePressure());
 	perfectCircle->SetChecked(sender->GetPerfectCircle());
+	shortcutsFollowLayout->SetChecked(sender->GetShortcutsFollowLayout());
 	graveExitsConsole->SetChecked(sender->GetGraveExitsConsole());
 	threadedRendering->SetChecked(sender->GetThreadedRendering());
 	momentumScroll->SetChecked(sender->GetMomentumScroll());

@@ -219,6 +219,18 @@ void OptionsModel::SetScale(int scale)
 	notifySettingsChanged();
 }
 
+bool OptionsModel::GetShortcutsFollowLayout()
+{
+	return ui::Engine::Ref().ShortcutsFollowLayout;
+}
+
+void OptionsModel::SetShortcutsFollowLayout(bool shortcutsFollowLayout)
+{
+	ui::Engine::Ref().ShortcutsFollowLayout = shortcutsFollowLayout;
+	GlobalPrefs::Ref().Set("ShortcutsFollowLayout", shortcutsFollowLayout);
+	notifySettingsChanged();
+}
+
 bool OptionsModel::GetGraveExitsConsole()
 {
 	return ui::Engine::Ref().GraveExitsConsole;

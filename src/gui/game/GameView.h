@@ -268,6 +268,7 @@ public:
 	class OptionListener;
 
 	void SkipIntroText();
+	void ToggleIntroText();
 	pixel GetPixelUnderMouse() const;
 
 	const RendererFrame &GetRendererFrame() const

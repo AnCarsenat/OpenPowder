@@ -9,6 +9,7 @@ gui_files += files(
 	'DropDown.cpp',
 	'Fade.cpp',
 	'Engine.cpp',
+	'KeyboardLayout.cpp',
 	'Label.cpp',
 	'Panel.cpp',
 	'ProgressBar.cpp',
