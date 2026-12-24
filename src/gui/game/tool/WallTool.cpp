@@ -15,8 +15,8 @@ void WallTool::DrawLine(Simulation * sim, Brush const &brush, ui::Point position
 		float newFanVelY = (position2.Y-position1.Y)*0.005f;
 		newFanVelY *= Strength;
 		sim->FloodWalls(position1.X, position1.Y, WL_FLOODHELPER, WL_FAN);
-		for (int j = 0; j < YCELLS; j++)
-			for (int i = 0; i < XCELLS; i++)
+		for (int j = 0; j < sim->ycells; j++)
+			for (int i = 0; i < sim->xcells; i++)
 				if (sim->bmap[j][i] == WL_FLOODHELPER)
 				{
 					sim->fvx[j][i] = newFanVelX;

@@ -40,6 +40,15 @@ void Camera::SetScale(double newScale, Vec2<int> anchor)
 	Clamp();
 }
 
+void Camera::SetWorld(Vec2<int> newWorld)
+{
+	if (world != newWorld)
+	{
+		world = newWorld;
+		Set(scale, GetOrigin());
+	}
+}
+
 void Camera::Reset()
 {
 	Set(1.0, { 0.0, 0.0 });

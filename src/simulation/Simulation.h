@@ -40,9 +40,11 @@ class Parts
 	int pfree;
 
 public:
-	std::array<Particle, NPART> data;
+	std::array<Particle, MAX_NPART> data;
 	// initialized in clear_sim
 	int active;
+	// how many particles there can be, depends on the size of the simulation
+	int limit = NPART;
 
 	operator const Particle *() const
 	{
@@ -65,6 +67,7 @@ public:
 	{
 		std::copy(other.data.begin(), other.data.begin() + other.active, data.begin());
 		active = other.active;
+		limit = other.limit;
 		pfree = other.pfree;
 		return *this;
 	}
@@ -79,12 +82,31 @@ public:
 
 	bool MaxPartsReached() const
 	{
-		return pfree == -1 && active >= NPART;
+		return pfree == -1 && active >= limit;
 	}
 };
 
 struct RenderableSimulation
 {
+	// The size of the simulation. The maps below are big enough for MAXCELLS, only the
+	// top left part of them is used if the simulation is smaller. Change with SetWorldSize.
+	Vec2<int> cells = CELLS;
+	Vec2<int> res = RES;
+	int xcells = XCELLS;
+	int ycells = YCELLS;
+	int xres = XRES;
+	int yres = YRES;
+
+	bool InBounds(int x, int y) const
+	{
+		return x >= 0 && y >= 0 && x < xres && y < yres;
+	}
+
+	bool InCellBounds(int x, int y) const
+	{
+		return x >= 0 && y >= 0 && x < xcells && y < ycells;
+	}
+
 	GravityInput gravIn;
 	GravityOutput gravOut; // invariant: when grav is empty, this is in its default-constructed state
 	bool gravForceRecalc = true;
@@ -97,17 +119,17 @@ struct RenderableSimulation
 	playerst player2;
 	fighterst fighters[MAX_FIGHTERS]; //Defined in Stickman.h
 
-	float vx[YCELLS][XCELLS];
-	float vy[YCELLS][XCELLS];
-	float pv[YCELLS][XCELLS];
-	float hv[YCELLS][XCELLS];
+	float vx[MAX_YCELLS][MAX_XCELLS];
+	float vy[MAX_YCELLS][MAX_XCELLS];
+	float pv[MAX_YCELLS][MAX_XCELLS];
+	float hv[MAX_YCELLS][MAX_XCELLS];
 
-	unsigned char bmap[YCELLS][XCELLS];
-	unsigned char emap[YCELLS][XCELLS];
+	unsigned char bmap[MAX_YCELLS][MAX_XCELLS];
+	unsigned char emap[MAX_YCELLS][MAX_XCELLS];
 
 	Parts parts;
-	int pmap[YRES][XRES];
-	int photons[YRES][XRES];
+	int pmap[MAX_YRES][MAX_XRES];
+	int photons[MAX_YRES][MAX_XRES];
 
 	int aheat_enable = 0;
 	int edgeMode = EDGE_VOID;
@@ -141,16 +163,16 @@ public:
 
 	int CGOL = 0;
 	int GSPEED = 1;
-	unsigned int gol[YRES][XRES][5];
+	unsigned int gol[MAX_YRES][MAX_XRES][5];
 
-	float fvx[YCELLS][XCELLS];
-	float fvy[YCELLS][XCELLS];
-	int Element_LOLZ_lolz[XRES/9][YRES/9];
-	int Element_LOVE_love[XRES/9][YRES/9];
-	int Element_PSTN_tempParts[std::max(XRES, YRES)];
+	float fvx[MAX_YCELLS][MAX_XCELLS];
+	float fvy[MAX_YCELLS][MAX_XCELLS];
+	int Element_LOLZ_lolz[MAX_XRES/9][MAX_YRES/9];
+	int Element_LOVE_love[MAX_XRES/9][MAX_YRES/9];
+	int Element_PSTN_tempParts[std::max(MAX_XRES, MAX_YRES)];
 	int Element_PPIP_ppip_changed;
 
-	unsigned int pmap_count[YRES][XRES];
+	unsigned int pmap_count[MAX_YRES][MAX_XRES];
 
 	int gravityMode = GRAV_VERTICAL;
 	float customGravityX = 0;
@@ -265,6 +287,9 @@ public:
 	template<bool PhotoelectricEffect, class Sim>
 	static GetNormalResult get_normal_interp(Sim &sim, int pt, float x0, float y0, float dx, float dy);
 	void clear_sim();
+
+	// Also clears the simulation. Must be CELLS or MAXCELLS.
+	void SetWorldSize(Vec2<int> newCells);
 	Simulation();
 	virtual ~Simulation();
 

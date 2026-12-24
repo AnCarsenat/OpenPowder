@@ -5,7 +5,7 @@
 #include <vector>
 
 template<class Item>
-using GravityPlane = PlaneAdapter<std::vector<Item>, CELLS.X, CELLS.Y>;
+using GravityPlane = PlaneAdapter<std::vector<Item>, MAXCELLS.X, MAXCELLS.Y>;
 
 struct GravityInput
 {
@@ -13,7 +13,7 @@ struct GravityInput
 	GravityPlane<uint32_t> mask;
 	static_assert(sizeof(float) == sizeof(uint32_t));
 
-	GravityInput() : mass(CELLS, 0.f), mask(CELLS, UINT32_C(0xFFFFFFFF))
+	GravityInput() : mass(MAXCELLS, 0.f), mask(MAXCELLS, UINT32_C(0xFFFFFFFF))
 	{
 	}
 };
@@ -23,7 +23,7 @@ struct GravityOutput
 	GravityPlane<float> forceX;
 	GravityPlane<float> forceY;
 
-	GravityOutput() : forceX(CELLS, 0.f), forceY(CELLS, 0.f)
+	GravityOutput() : forceX(MAXCELLS, 0.f), forceY(MAXCELLS, 0.f)
 	{
 	}
 };

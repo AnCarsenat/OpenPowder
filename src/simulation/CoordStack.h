@@ -33,7 +33,7 @@ class CoordStack
 private:
 	unsigned short (*stack)[2];
 	int stack_size;
-	const static int stack_limit = XRES*YRES;
+	const static int stack_limit = MAX_XRES*MAX_YRES;
 public:
 	CoordStack() :
 		stack(nullptr),

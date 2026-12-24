@@ -71,7 +71,7 @@ static int update(UPDATE_FUNC_ARGS)
 				{
 					for (auto rry=-1; rry<=1; rry++)
 					{
-						if (x+rx+rrx>=0 && y+ry+rry>=0 && x+rx+rrx<XRES && y+ry+rry<YRES) {
+						if (x+rx+rrx>=0 && y+ry+rry>=0 && x+rx+rrx<sim->xres && y+ry+rry<sim->yres) {
 							//@ ELEC + GLAS -> EMBR + GLAS
 							auto nb = sim->create_part(-1, x+rx+rrx, y+ry+rry, PT_EMBR);
 							if (nb!=-1) {

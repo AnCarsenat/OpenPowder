@@ -21,6 +21,11 @@ public:
 	// The scale at which the entire simulation is visible, or 1 if it is even smaller than that.
 	double GetMinScale() const;
 
+	Vec2<int> GetWorld() const
+	{
+		return world;
+	}
+
 	double GetScale() const
 	{
 		return scale;
@@ -37,6 +42,7 @@ public:
 	}
 
 	void Reset();
+	void SetWorld(Vec2<int> newWorld);
 	void Set(double newScale, Vec2<double> newOrigin);
 
 	// Zoom by a number of steps, positive is closer, keeping what is under anchor in place.

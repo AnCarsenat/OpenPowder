@@ -69,7 +69,7 @@ static int update(UPDATE_FUNC_ARGS)
 					int colored = 0, rt;
 					for (int docontinue = 1, nxx = 0, nyy = 0, nxi = rx*-1, nyi = ry*-1; docontinue; nyy+=nyi, nxx+=nxi)
 					{
-						if (!(x+nxi+nxx<XRES && y+nyi+nyy<YRES && x+nxi+nxx >= 0 && y+nyi+nyy >= 0))
+						if (!(x+nxi+nxx<sim->xres && y+nyi+nyy<sim->yres && x+nxi+nxx >= 0 && y+nyi+nyy >= 0))
 							break;
 
 						r = pmap[y+nyi+nyy][x+nxi+nxx];

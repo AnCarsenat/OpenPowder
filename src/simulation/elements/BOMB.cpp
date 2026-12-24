@@ -61,7 +61,7 @@ void Element_BOMB_explode(Simulation* sim, int x, int y)
 			{
 				int ynxj = y+nxj, xnxi = x+nxi;
 
-				if (!InBounds(xnxi, ynxj))
+				if (!sim->InBounds(xnxi, ynxj))
 					continue;
 
 				auto r = sim->pmap[ynxj][xnxi];
@@ -91,7 +91,7 @@ void Element_BOMB_explode(Simulation* sim, int x, int y)
 			{
 				int ynxj = y+nxj, xnxi = x+nxi;
 
-				if (!InBounds(xnxi, ynxj))
+				if (!sim->InBounds(xnxi, ynxj))
 					continue;
 
 				if (TYP(sim->pmap[ynxj][xnxi]))

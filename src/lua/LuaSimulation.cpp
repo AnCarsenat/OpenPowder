@@ -115,8 +115,9 @@ struct LuaBlockMapHelper
 template<bool Clamp, class Accessor, class ItemType = typename LuaBlockMapHelper<Accessor>::ItemType>
 static int LuaBlockMapImpl(lua_State *L, ItemType minValue, ItemType maxValue, Accessor accessor)
 {
+	auto *lsi = GetLSI();
 	auto pos = Vec2{ luaL_checkint(L, 1), luaL_checkint(L, 2) };
-	if (!CELLS.OriginRect().Contains(pos))
+	if (!lsi->sim->cells.OriginRect().Contains(pos))
 	{
 		return luaL_error(L, "Coordinates (%i, %i) out of range", pos.X, pos.Y);
 	}
@@ -155,7 +156,7 @@ static int LuaBlockMapImpl(lua_State *L, ItemType minValue, ItemType maxValue, A
 		if (value > maxValue) value = maxValue;
 		if (value < minValue) value = minValue;
 	}
-	for (auto p : CELLS.OriginRect() & RectSized(pos, size))
+	for (auto p : lsi->sim->cells.OriginRect() & RectSized(pos, size))
 	{
 		accessor(p) = value;
 	}
@@ -226,7 +227,7 @@ static int gravityField(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	auto pos = Vec2{ luaL_checkint(L, 1), luaL_checkint(L, 2) };
-	if (!CELLS.OriginRect().Contains(pos))
+	if (!lsi->sim->cells.OriginRect().Contains(pos))
 	{
 		return luaL_error(L, "Coordinates (%i, %i) out of range", pos.X, pos.Y);
 	}
@@ -278,7 +279,7 @@ static int partNeighbors(lua_State *L)
 		int t = lua_tointeger(L, 4);
 		for (rx = -r; rx <= r; rx++)
 			for (ry = -r; ry <= r; ry++)
-				if (x+rx >= 0 && y+ry >= 0 && x+rx < XRES && y+ry < YRES && (rx || ry))
+				if (x+rx >= 0 && y+ry >= 0 && x+rx < lsi->sim->xres && y+ry < lsi->sim->yres && (rx || ry))
 				{
 					n = sim->pmap[y+ry][x+rx];
 					if (!n || TYP(n) != t)
@@ -295,7 +296,7 @@ static int partNeighbors(lua_State *L)
 	{
 		for (rx = -r; rx <= r; rx++)
 			for (ry = -r; ry <= r; ry++)
-				if (x+rx >= 0 && y+ry >= 0 && x+rx < XRES && y+ry < YRES && (rx || ry))
+				if (x+rx >= 0 && y+ry >= 0 && x+rx < lsi->sim->xres && y+ry < lsi->sim->yres && (rx || ry))
 				{
 					n = sim->pmap[y+ry][x+rx];
 					if (!n)
@@ -315,7 +316,7 @@ static int partChangeType(lua_State *L)
 	auto *lsi = GetLSI();
 	lsi->AssertMonopartAccessEvent(-1);
 	int partIndex = lua_tointeger(L, 1);
-	if(partIndex < 0 || partIndex >= NPART || !lsi->sim->parts[partIndex].type)
+	if(partIndex < 0 || partIndex >= lsi->sim->parts.limit || !lsi->sim->parts[partIndex].type)
 		return 0;
 	lsi->sim->part_change_type(partIndex, int(lsi->sim->parts[partIndex].x+0.5f), int(lsi->sim->parts[partIndex].y+0.5f), lua_tointeger(L, 2));
 	return 0;
@@ -326,7 +327,7 @@ static int partCreate(lua_State *L)
 	auto *lsi = GetLSI();
 	lsi->AssertMonopartAccessEvent(-1);
 	int newID = lua_tointeger(L, 1);
-	if (newID >= NPART || newID < -3)
+	if (newID >= lsi->sim->parts.limit || newID < -3)
 	{
 		lua_pushinteger(L, -1);
 		return 1;
@@ -361,7 +362,7 @@ static int partID(lua_State *L)
 	int x = lua_tointeger(L, 1);
 	int y = lua_tointeger(L, 2);
 
-	if(x < 0 || x >= XRES || y < 0 || y >= YRES)
+	if(x < 0 || x >= lsi->sim->xres || y < 0 || y >= lsi->sim->yres)
 	{
 		lua_pushnil(L);
 		return 1;
@@ -383,7 +384,7 @@ static int partPosition(lua_State *L)
 	auto *sim = lsi->sim;
 	int particleID = lua_tointeger(L, 1);
 	int argCount = lua_gettop(L);
-	if (particleID < 0 || particleID >= NPART || !sim->parts[particleID].type)
+	if (particleID < 0 || particleID >= lsi->sim->parts.limit || !sim->parts[particleID].type)
 	{
 		if(argCount == 1)
 		{
@@ -420,7 +421,7 @@ static int partProperty(lua_State *L)
 	int particleID = luaL_checkinteger(L, 1);
 	StructProperty property;
 
-	if (particleID < 0 || particleID >= NPART || !lsi->sim->parts[particleID].type)
+	if (particleID < 0 || particleID >= lsi->sim->parts.limit || !lsi->sim->parts[particleID].type)
 	{
 		if (argCount == 3)
 		{
@@ -484,7 +485,7 @@ static int partKill(lua_State *L)
 	else
 	{
 		int i = lua_tointeger(L, 1);
-		if (i>=0 && i<NPART)
+		if (i>=0 && i<lsi->sim->parts.limit)
 			lsi->sim->kill_part(i);
 	}
 	return 0;
@@ -494,7 +495,7 @@ static int partExists(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	int i = luaL_checkinteger(L, 1);
-	lua_pushboolean(L, i >= 0 && i < NPART && lsi->sim->parts[i].type);
+	lua_pushboolean(L, i >= 0 && i < lsi->sim->parts.limit && lsi->sim->parts[i].type);
 	return 1;
 }
 
@@ -602,7 +603,7 @@ static int floodParts(lua_State *L)
 	int cm = luaL_optint(L,4,-1);
 	int flags = luaL_optint(L,5,lsi->sim->replaceModeFlags);
 
-	if (x < 0 || x >= XRES || y < 0 || y >= YRES)
+	if (x < 0 || x >= lsi->sim->xres || y < 0 || y >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d)", x, y);
 
 	int ret = lsi->sim->FloodParts(x, y, c, cm, flags);
@@ -620,7 +621,7 @@ static int createWalls(lua_State *L)
 	int ry = luaL_optint(L,4,0);
 	int c = luaL_optint(L,5,8);
 
-	if (x < 0 || x >= XRES || y < 0 || y >= YRES)
+	if (x < 0 || x >= lsi->sim->xres || y < 0 || y >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d)", x, y);
 	if (c < 0 || c >= UI_WALLCOUNT)
 		return luaL_error(L, "Unrecognised wall id '%d'", c);
@@ -642,7 +643,7 @@ static int createWallLine(lua_State *L)
 	int ry = luaL_optint(L,6,0);
 	int c = luaL_optint(L,7,8);
 
-	if (x1 < 0 || x2 < 0 || x1 >= XRES || x2 >= XRES || y1 < 0 || y2 < 0 || y1 >= YRES || y2 >= YRES)
+	if (x1 < 0 || x2 < 0 || x1 >= lsi->sim->xres || x2 >= lsi->sim->xres || y1 < 0 || y2 < 0 || y1 >= lsi->sim->yres || y2 >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d),(%d,%d)", x1, y1, x2, y2);
 	if (c < 0 || c >= UI_WALLCOUNT)
 		return luaL_error(L, "Unrecognised wall id '%d'", c);
@@ -661,7 +662,7 @@ static int createWallBox(lua_State *L)
 	int y2 = luaL_optint(L,4,-1);
 	int c = luaL_optint(L,5,8);
 
-	if (x1 < 0 || x2 < 0 || x1 >= XRES || x2 >= XRES || y1 < 0 || y2 < 0 || y1 >= YRES || y2 >= YRES)
+	if (x1 < 0 || x2 < 0 || x1 >= lsi->sim->xres || x2 >= lsi->sim->xres || y1 < 0 || y2 < 0 || y1 >= lsi->sim->yres || y2 >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d),(%d,%d)", x1, y1, x2, y2);
 	if (c < 0 || c >= UI_WALLCOUNT)
 		return luaL_error(L, "Unrecognised wall id '%d'", c);
@@ -678,7 +679,7 @@ static int floodWalls(lua_State *L)
 	int y = luaL_optint(L,2,-1);
 	int c = luaL_optint(L,3,8);
 	int bm = luaL_optint(L,4,-1);
-	if (x < 0 || x >= XRES || y < 0 || y >= YRES)
+	if (x < 0 || x >= lsi->sim->xres || y < 0 || y >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d)", x, y);
 	if (c < 0 || c >= UI_WALLCOUNT)
 		return luaL_error(L, "Unrecognised wall id '%d'", c);
@@ -734,7 +735,7 @@ static int toolLine(lua_State *L)
 	int brushID = luaL_optint(L,8,BRUSH_CIRCLE);
 	float strength = luaL_optnumber(L,9,1.0f);
 
-	if (x1 < 0 || x2 < 0 || x1 >= XRES || x2 >= XRES || y1 < 0 || y2 < 0 || y1 >= YRES || y2 >= YRES)
+	if (x1 < 0 || x2 < 0 || x1 >= lsi->sim->xres || x2 >= lsi->sim->xres || y1 < 0 || y2 < 0 || y1 >= lsi->sim->yres || y2 >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d),(%d,%d)", x1, y1, x2, y2);
 	auto *toolPtr = lsi->gameModel->GetToolByIndex(tool);
 	if (!toolPtr)
@@ -760,7 +761,7 @@ static int toolBox(lua_State *L)
 	int y1 = luaL_optint(L,2,-1);
 	int x2 = luaL_optint(L,3,-1);
 	int y2 = luaL_optint(L,4,-1);
-	if (x1 < 0 || x2 < 0 || x1 >= XRES || x2 >= XRES || y1 < 0 || y2 < 0 || y1 >= YRES || y2 >= YRES)
+	if (x1 < 0 || x2 < 0 || x1 >= lsi->sim->xres || x2 >= lsi->sim->xres || y1 < 0 || y2 < 0 || y1 >= lsi->sim->yres || y2 >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d),(%d,%d)", x1, y1, x2, y2);
 	int tool = luaL_optint(L,5,0);
 	float strength = luaL_optnumber(L,6,1.0f);
@@ -826,7 +827,7 @@ static int decoLine(lua_State *L)
 	int tool = luaL_optint(L,11,DECO_DRAW);
 	int brushID = luaL_optint(L,12,BRUSH_CIRCLE);
 
-	if (x1 < 0 || x2 < 0 || x1 >= XRES || x2 >= XRES || y1 < 0 || y2 < 0 || y1 >= YRES || y2 >= YRES)
+	if (x1 < 0 || x2 < 0 || x1 >= lsi->sim->xres || x2 >= lsi->sim->xres || y1 < 0 || y2 < 0 || y1 >= lsi->sim->yres || y2 >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d),(%d,%d)", x1, y1, x2, y2);
 
 	Brush *brush = lsi->gameModel->GetBrushByID(brushID);
@@ -853,7 +854,7 @@ static int decoBox(lua_State *L)
 	int a = luaL_optint(L,8,255);
 	int tool = luaL_optint(L,9,0);
 
-	if (x1 < 0 || x2 < 0 || x1 >= XRES || x2 >= XRES || y1 < 0 || y2 < 0 || y1 >= YRES || y2 >= YRES)
+	if (x1 < 0 || x2 < 0 || x1 >= lsi->sim->xres || x2 >= lsi->sim->xres || y1 < 0 || y2 < 0 || y1 >= lsi->sim->yres || y2 >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d),(%d,%d)", x1, y1, x2, y2);
 
 	lsi->sim->ApplyDecorationBox(x1, y1, x2, y2, r, g, b, a, tool);
@@ -896,7 +897,7 @@ static int floodDeco(lua_State *L)
 	int b = luaL_checkinteger(L, 5);
 	int a = luaL_checkinteger(L, 6);
 
-	if (x < 0 || x >= XRES || y < 0 || y >= YRES)
+	if (x < 0 || x >= lsi->sim->xres || y < 0 || y >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d)", x, y);
 
 	// hilariously broken, intersects with console and all Lua graphics
@@ -948,13 +949,13 @@ static int resetPressure(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	lsi->AssertToolEvent();
-	int aCount = lua_gettop(L), width = XCELLS, height = YCELLS;
+	int aCount = lua_gettop(L), width = lsi->sim->xcells, height = lsi->sim->ycells;
 	int x1 = luaL_optint(L, 1, 0);
 	int y1 = luaL_optint(L, 2, 0);
 	if (aCount > 2)
 	{
-		width = luaL_optint(L, 3, XCELLS);
-		height = luaL_optint(L, 4, YCELLS);
+		width = luaL_optint(L, 3, lsi->sim->xcells);
+		height = luaL_optint(L, 4, lsi->sim->ycells);
 	}
 	else if (aCount)
 	{
@@ -962,10 +963,10 @@ static int resetPressure(lua_State *L)
 		height = 1;
 	}
 
-	x1 = std::clamp(x1, 0, XCELLS - 1);
-	y1 = std::clamp(y1, 0, YCELLS - 1);
-	width = std::clamp(width, 0, XCELLS - x1);
-	height = std::clamp(height, 0, YCELLS - y1);
+	x1 = std::clamp(x1, 0, lsi->sim->xcells - 1);
+	y1 = std::clamp(y1, 0, lsi->sim->ycells - 1);
+	width = std::clamp(width, 0, lsi->sim->xcells - x1);
+	height = std::clamp(height, 0, lsi->sim->ycells - y1);
 
 	for (int nx = x1; nx<x1+width; nx++)
 		for (int ny = y1; ny<y1+height; ny++)
@@ -981,8 +982,8 @@ static int saveStamp(lua_State *L)
 	lsi->AssertInterfaceEvent();
 	int x = luaL_optint(L,1,0);
 	int y = luaL_optint(L,2,0);
-	int w = luaL_optint(L,3,XRES-1);
-	int h = luaL_optint(L,4,YRES-1);
+	int w = luaL_optint(L,3,lsi->sim->xres-1);
+	int h = luaL_optint(L,4,lsi->sim->yres-1);
 	bool includePressure = luaL_optint(L, 5, 1);
 	ByteString name = lsi->gameController->StampRegion(ui::Point(x, y), ui::Point(x+w, y+h), includePressure);
 	tpt_lua_pushByteString(L, name);
@@ -1131,6 +1132,21 @@ static int getSaveID(lua_State *L)
 		return 2;
 	}
 	return 0;
+}
+
+static int worldSize(lua_State *L)
+{
+	auto *lsi = GetLSI();
+	if (lua_gettop(L))
+	{
+		lsi->AssertInterfaceEvent();
+		luaL_checktype(L, 1, LUA_TBOOLEAN);
+		lsi->gameController->SetWorldSize(lua_toboolean(L, 1) ? MAXCELLS : CELLS);
+		return 0;
+	}
+	lua_pushinteger(L, lsi->sim->xres);
+	lua_pushinteger(L, lsi->sim->yres);
+	return 2;
 }
 
 static int adjustCoords(lua_State *L)
@@ -1462,12 +1478,12 @@ static int neighboursClosure(lua_State *L)
 	int t = lua_tointeger(L, lua_upvalueindex(5));
 	int x = lua_tointeger(L, lua_upvalueindex(6));
 	int y = lua_tointeger(L, lua_upvalueindex(7));
-	while (y <= cy + ry && y < YRES)
+	while (y <= cy + ry && y < lsi->sim->yres)
 	{
 		int px = x;
 		int py = y;
 		x += 1;
-		if (x > cx + rx || x >= XRES)
+		if (x > cx + rx || x >= lsi->sim->xres)
 		{
 			x = std::max(cx - rx, 0);
 			y += 1;
@@ -1506,16 +1522,17 @@ static int neighboursClosure(lua_State *L)
 
 static int neighbors(lua_State *L)
 {
+	auto *lsi = GetLSI();
 	int cx = luaL_checkint(L, 1);
 	int cy = luaL_checkint(L, 2);
 	int rx = luaL_optint(L, 3, 2);
 	int ry = luaL_optint(L, 4, 2);
 	int t = luaL_optint(L, 5, PT_NONE);
-	if (cx < 0 || cy < 0 || cx >= XRES || cy >= YRES)
+	if (cx < 0 || cy < 0 || cx >= lsi->sim->xres || cy >= lsi->sim->yres)
 	{
 		return luaL_error(L, "Invalid position");
 	}
-	if (rx < 0 || ry < 0 || rx >= XRES || ry >= YRES)
+	if (rx < 0 || ry < 0 || rx >= lsi->sim->xres || ry >= lsi->sim->yres)
 	{
 		return luaL_error(L, "Invalid radius");
 	}
@@ -1542,7 +1559,7 @@ static int pmap(lua_State *L)
 	auto *lsi = GetLSI();
 	int x = luaL_checkint(L, 1);
 	int y = luaL_checkint(L, 2);
-	if (x < 0 || x >= XRES || y < 0 || y >= YRES)
+	if (x < 0 || x >= lsi->sim->xres || y < 0 || y >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d)", x, y);
 	int r = lsi->sim->pmap[y][x];
 	if (!TYP(r))
@@ -1556,7 +1573,7 @@ static int photons(lua_State *L)
 	auto *lsi = GetLSI();
 	int x = luaL_checkint(L, 1);
 	int y = luaL_checkint(L, 2);
-	if (x < 0 || x >= XRES || y < 0 || y >= YRES)
+	if (x < 0 || x >= lsi->sim->xres || y < 0 || y >= lsi->sim->yres)
 		return luaL_error(L, "coordinates out of range (%d,%d)", x, y);
 	int r = lsi->sim->photons[y][x];
 	if (!TYP(r))
@@ -1753,12 +1770,12 @@ static int updateUpTo(lua_State *L)
 	lsi->AssertInterfaceEvent();
 	// sim.updateUpTo dispatches an update to the range [current, upTo], but GameModel::UpdateUpTo takes a range [current, upTo).
 	// As a result, upTo here will be one smaller than it's logical for the duration of this function.
-	int upTo = NPART - 1;
+	int upTo = lsi->sim->parts.limit - 1;
 	if (lua_gettop(L) > 0)
 	{
 		upTo = luaL_checkinteger(L, 1);
 	}
-	if (upTo < -1 || upTo >= NPART) // -1 instead of 0 to allow for the empty range [0, -1] aka [0, 0)
+	if (upTo < -1 || upTo >= lsi->sim->parts.limit) // -1 instead of 0 to allow for the empty range [0, -1] aka [0, 0)
 	{
 		return luaL_error(L, "ID not in valid range");
 	}
@@ -1888,7 +1905,7 @@ static int signsNewIndex(lua_State *L)
 	else if (byteStringEqualsLiteral(key, "x"))
 	{
 		int x = luaL_checkinteger(L, 3);
-		if (x >= 0 && x < XRES)
+		if (x >= 0 && x < lsi->sim->xres)
 			return sim->signs[id].x = x, 1;
 		else
 			luaL_error(L, "Invalid X coordinate");
@@ -1897,7 +1914,7 @@ static int signsNewIndex(lua_State *L)
 	else if (byteStringEqualsLiteral(key, "y"))
 	{
 		int y = luaL_checkinteger(L, 3);
-		if (y >= 0 && y < YRES)
+		if (y >= 0 && y < lsi->sim->yres)
 			return sim->signs[id].y = y, 1;
 		else
 			luaL_error(L, "Invalid Y coordinate");
@@ -1928,9 +1945,9 @@ static int Sign_new(lua_State *L)
 	int ju = luaL_optinteger(L, 4, 1);
 	if (ju < 0 || ju > 3)
 		return luaL_error(L, "Invalid justification");
-	if (x < 0 || x >= XRES)
+	if (x < 0 || x >= lsi->sim->xres)
 		return luaL_error(L, "Invalid X coordinate");
-	if (y < 0 || y >= YRES)
+	if (y < 0 || y >= lsi->sim->yres)
 		return luaL_error(L, "Invalid Y coordinate");
 
 	lsi->sim->signs.push_back(sign(text, x, y, (sign::Justification)ju));
@@ -1958,13 +1975,13 @@ static int resetVelocity(lua_State *L)
 	lsi->AssertInterfaceEvent();
 	int x1 = luaL_optint(L, 1, 0);
 	int y1 = luaL_optint(L, 2, 0);
-	int width = luaL_optint(L, 3, XCELLS);
-	int height = luaL_optint(L, 4, YCELLS);
+	int width = luaL_optint(L, 3, lsi->sim->xcells);
+	int height = luaL_optint(L, 4, lsi->sim->ycells);
 
-	x1 = std::clamp(x1, 0, XCELLS - 1);
-	y1 = std::clamp(y1, 0, YCELLS - 1);
-	width = std::clamp(width, 0, XCELLS - 1 - x1);
-	height = std::clamp(height, 0, YCELLS - 1 - y1);
+	x1 = std::clamp(x1, 0, lsi->sim->xcells - 1);
+	y1 = std::clamp(y1, 0, lsi->sim->ycells - 1);
+	width = std::clamp(width, 0, lsi->sim->xcells - 1 - x1);
+	height = std::clamp(height, 0, lsi->sim->ycells - 1 - y1);
 
 	for (int nx = x1; nx < x1 + width; nx++)
 		for (int ny = y1; ny < y1 + height; ny++)
@@ -2073,6 +2090,7 @@ void LuaSimulation::Open(lua_State *L)
 		LFUNC(reloadSave),
 		LFUNC(getSaveID),
 		LFUNC(adjustCoords),
+		LFUNC(worldSize),
 		LFUNC(prettyPowders),
 		LFUNC(gravityGrid),
 		LFUNC(edgeMode),

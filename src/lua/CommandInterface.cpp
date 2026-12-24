@@ -292,7 +292,7 @@ static std::vector<int> EvaluateSelector(Simulation *sim, AnyType selector)
 		if(selector.GetType() == TypePoint)
 		{
 			ui::Point tempPoint = ((PointType)selector).Value();
-			if(tempPoint.X<0 || tempPoint.Y<0 || tempPoint.Y >= YRES || tempPoint.X >= XRES)
+			if(tempPoint.X<0 || tempPoint.Y<0 || tempPoint.Y >= sim->yres || tempPoint.X >= sim->xres)
 				throw GeneralException("Invalid position");
 
 			auto r = sim->pmap[tempPoint.Y][tempPoint.X];
@@ -307,14 +307,14 @@ static std::vector<int> EvaluateSelector(Simulation *sim, AnyType selector)
 		}
 		else
 			partIndex = ((NumberType)selector).Value();
-		if(partIndex<0 || partIndex>=NPART || sim->parts[partIndex].type==0)
+		if(partIndex<0 || partIndex>=sim->parts.limit || sim->parts[partIndex].type==0)
 			throw GeneralException("Invalid particle");
 
 		indices.push_back(partIndex);
 	}
 	else if (selector.GetType() == TypeString && ((StringType)selector).Value() == "all")
 	{
-		for(int j = 0; j < NPART; j++)
+		for(int j = 0; j < sim->parts.limit; j++)
 		{
 			if(sim->parts[j].type)
 			{
@@ -334,7 +334,7 @@ static std::vector<int> EvaluateSelector(Simulation *sim, AnyType selector)
 			throw GeneralException("Invalid particle type");
 		if (type==0)
 			throw GeneralException("Cannot access properties of particles that do not exist");
-		for (int j = 0; j < NPART; j++)
+		for (int j = 0; j < sim->parts.limit; j++)
 		{
 			if (sim->parts[j].type == type)
 			{
@@ -499,7 +499,7 @@ AnyType CommandInterface::tptS_create(std::deque<String> * words)
 		throw GeneralException("Invalid particle type");
 
 	ui::Point tempPoint = position.Value();
-	if(tempPoint.X<0 || tempPoint.Y<0 || tempPoint.Y >= YRES || tempPoint.X >= XRES)
+	if(tempPoint.X<0 || tempPoint.Y<0 || tempPoint.Y >= sim->yres || tempPoint.X >= sim->xres)
 				throw GeneralException("Invalid position");
 
 	int v = -1;
@@ -523,14 +523,14 @@ AnyType CommandInterface::tptS_delete(std::deque<String> * words)
 	if(partRef.GetType() == TypePoint)
 	{
 		ui::Point deletePoint = ((PointType)partRef).Value();
-		if(deletePoint.X<0 || deletePoint.Y<0 || deletePoint.Y >= YRES || deletePoint.X >= XRES)
+		if(deletePoint.X<0 || deletePoint.Y<0 || deletePoint.Y >= sim->yres || deletePoint.X >= sim->xres)
 			throw GeneralException("Invalid position");
 		sim->delete_part(deletePoint.X, deletePoint.Y);
 	}
 	else if(partRef.GetType() == TypeNumber)
 	{
 		int partIndex = ((NumberType)partRef).Value();
-		if(partIndex < 0 || partIndex >= NPART)
+		if(partIndex < 0 || partIndex >= sim->parts.limit)
 			throw GeneralException("Invalid particle index");
 		sim->kill_part(partIndex);
 	}
@@ -560,10 +560,10 @@ AnyType CommandInterface::tptS_bubble(std::deque<String> * words)
 	PointType bubblePosA = eval(words);
 	ui::Point bubblePos = bubblePosA.Value();
 
-	if(bubblePos.X<0 || bubblePos.Y<0 || bubblePos.Y >= YRES || bubblePos.X >= XRES)
+	Simulation * sim = m->GetSimulation();
+	if(bubblePos.X<0 || bubblePos.Y<0 || bubblePos.Y >= sim->yres || bubblePos.X >= sim->xres)
 			throw GeneralException("Invalid position");
 
-	Simulation * sim = m->GetSimulation();
 
 	int first, rem1, rem2;
 
@@ -610,16 +610,16 @@ AnyType CommandInterface::tptS_reset(std::deque<String> * words)
 
 	if (resetStr == "pressure")
 	{
-		for (int nx = 0; nx < XCELLS; nx++)
-			for (int ny = 0; ny < YCELLS; ny++)
+		for (int nx = 0; nx < sim->xcells; nx++)
+			for (int ny = 0; ny < sim->ycells; ny++)
 			{
 				sim->pv[ny][nx] = 0;
 			}
 	}
 	else if (resetStr == "velocity")
 	{
-		for (int nx = 0; nx < XCELLS; nx++)
-			for (int ny = 0; ny < YCELLS; ny++)
+		for (int nx = 0; nx < sim->xcells; nx++)
+			for (int ny = 0; ny < sim->ycells; ny++)
 			{
 				sim->vx[ny][nx] = 0;
 				sim->vy[ny][nx] = 0;
@@ -631,7 +631,7 @@ AnyType CommandInterface::tptS_reset(std::deque<String> * words)
 	}
 	else if (resetStr == "temp")
 	{
-		for (int i = 0; i < NPART; i++)
+		for (int i = 0; i < sim->parts.limit; i++)
 		{
 			if (sim->parts[i].type)
 			{

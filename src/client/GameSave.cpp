@@ -174,7 +174,7 @@ void GameSave::MapPalette()
 	unsigned int pmapmask = (1<<pmapbits)-1;
 	auto &possiblyCarriesType = Particle::PossiblyCarriesType();
 	auto &properties = Particle::GetProperties();
-	for (int n = 0; n < NPART && n < particlesCount; n++)
+	for (int n = 0; n < int(particles.size()) && n < particlesCount; n++)
 	{
 		Particle &tempPart = particles[n];
 		if (tempPart.type <= 0 || tempPart.type >= PT_NUM)
@@ -243,7 +243,9 @@ void GameSave::setSize(Vec2<int> newBlockSize)
 	blockContent = blockSize.OriginRect();
 
 	particlesCount = 0;
-	particles = std::vector<Particle>(NPART);
+	// Most saves are of the official size, don't use more memory than necessary for them.
+	auto fitsOfficial = blockSize.X <= CELLS.X && blockSize.Y <= CELLS.Y;
+	particles = std::vector<Particle>(fitsOfficial ? NPART : MAX_NPART);
 
 	blockMap = PlaneAdapter<std::vector<unsigned char>>(blockSize, 0);
 	fanVelX = PlaneAdapter<std::vector<float>>(blockSize, 0.0f);
@@ -300,8 +302,8 @@ void GameSave::Transform(Mat2<int> transform, Vec2<int> nudge)
 
 	// TODO: allow transforms to yield bigger saves. For this we'd need SaveRenderer (the singleton, not Renderer)
 	// to fully render them (possible with stitching) and Simulation::Load to be able to take only the part that fits.
-	newBlockS = newBlockS.Clamp(RectBetween({ 0, 0 }, CELLS));
-	blockContent &= CELLS.OriginRect();
+	newBlockS = newBlockS.Clamp(RectBetween({ 0, 0 }, MAXCELLS));
+	blockContent &= MAXCELLS.OriginRect();
 	auto newPartS = newBlockS * CELL;
 
 	// Prepare to patch pipes.
@@ -567,11 +569,11 @@ void GameSave::readOPS(const std::vector<char> &data)
 	if (inputData[5] != CELL)
 		throw ParseException(ParseException::InvalidDimensions, "Incorrect CELL size");
 
-	if (!RectBetween({ 0, 0 }, CELLS).Contains(blockS))
+	if (!RectBetween({ 0, 0 }, MAXCELLS).Contains(blockS))
 		throw ParseException(ParseException::InvalidDimensions, "Save is of invalid size");
 
 	//Too large/off screen
-	if (!RectBetween({ 0, 0 }, CELLS).Contains(blockP + blockS))
+	if (!RectBetween({ 0, 0 }, MAXCELLS).Contains(blockP + blockS))
 		throw ParseException(ParseException::InvalidDimensions, "Save extends beyond canvas");
 
 	setSize(blockS);
@@ -964,7 +966,7 @@ void GameSave::readOPS(const std::vector<char> &data)
 				unsigned int fieldDescriptor = (unsigned int)(partsData[i+1]);
 				fieldDescriptor |= (unsigned int)(partsData[i+2]) << 8;
 
-				if (newIndex < 0 || newIndex >= NPART)
+				if (newIndex < 0 || newIndex >= int(particles.size()))
 					throw ParseException(ParseException::Corrupt, "Too many particles");
 
 				//Clear the particle, ready for our new properties
@@ -1402,7 +1404,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 	auto blockS = Vec2{ int(saveData[6]), int(saveData[7]) };
 	blockP = blockP.Clamp(blockS.OriginRect());
 
-	if (saveData[5]!=CELL || blockP.X+blockS.X>XCELLS || blockP.Y+blockS.Y>YCELLS)
+	if (saveData[5]!=CELL || blockP.X+blockS.X>MAX_XCELLS || blockP.Y+blockS.Y>MAX_YCELLS)
 		throw ParseException(ParseException::InvalidDimensions, "Save too large");
 	int size = (unsigned)saveData[8];
 	size |= ((unsigned)saveData[9])<<8;
@@ -1441,7 +1443,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 		airMode = AIR_ON;
 	}
 
-	PlaneAdapter<std::vector<int>> particleIDMap(RES, 0);
+	PlaneAdapter<std::vector<int>> particleIDMap(MAXRES, 0);
 
 	// load the required air state
 	for (auto bpos : RectSized(blockP, blockS).Range<TOP_TO_BOTTOM, LEFT_TO_RIGHT>())
@@ -1571,7 +1573,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 			i--;
 			if (p+1 >= dataLength)
 				throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
-			if (i < NPART)
+			if (i < int(particles.size()))
 			{
 				particles[i].vx = (data[p++]-127.0f)/16.0f;
 				particles[i].vy = (data[p++]-127.0f)/16.0f;
@@ -1589,7 +1591,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 				if (p + 2 > dataLength) {
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
 				}
-				if (i <= NPART) {
+				if (i <= int(particles.size())) {
 					ttv = (data[p++])<<8;
 					ttv |= (data[p++]);
 					particles[i-1].life = ttv;
@@ -1599,7 +1601,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 			} else {
 				if (p >= dataLength)
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
-				if (i <= NPART)
+				if (i <= int(particles.size()))
 					particles[i-1].life = data[p++]*4;
 				else
 					p++;
@@ -1615,7 +1617,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 				if (p + 2 > dataLength) {
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
 				}
-				if (i <= NPART) {
+				if (i <= int(particles.size())) {
 					ttv = (data[p++])<<8;
 					ttv |= (data[p++]);
 					particles[i-1].tmp = ttv;
@@ -1645,7 +1647,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 			{
 				if (p >= dataLength)
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
-				if (i <= NPART)
+				if (i <= int(particles.size()))
 					particles[i-1].tmp2 = data[p++];
 				else
 					p++;
@@ -1662,7 +1664,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 				if (p >= dataLength) {
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
 				}
-				if (i <= NPART) {
+				if (i <= int(particles.size())) {
 					particles[i-1].dcolour = data[p++]<<24;
 				} else {
 					p++;
@@ -1680,7 +1682,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 				if (p >= dataLength) {
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
 				}
-				if (i <= NPART) {
+				if (i <= int(particles.size())) {
 					particles[i-1].dcolour |= data[p++]<<16;
 				} else {
 					p++;
@@ -1698,7 +1700,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 				if (p >= dataLength) {
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
 				}
-				if (i <= NPART) {
+				if (i <= int(particles.size())) {
 					particles[i-1].dcolour |= data[p++]<<8;
 				} else {
 					p++;
@@ -1716,7 +1718,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 				if (p >= dataLength) {
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
 				}
-				if (i <= NPART) {
+				if (i <= int(particles.size())) {
 					particles[i-1].dcolour |= data[p++];
 				} else {
 					p++;
@@ -1736,7 +1738,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 				{
 					throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
 				}
-				if (i <= NPART)
+				if (i <= int(particles.size()))
 				{
 					if (ver>=42) {
 						if (new_format) {
@@ -1785,13 +1787,13 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 		{
 			if (p >= dataLength)
 				throw ParseException(ParseException::Corrupt, "Not enough data at line " MTOS(__LINE__) " in " MTOS(__FILE__));
-			if (i <= NPART)
+			if (i <= int(particles.size()))
 				particles[i-1].ctype = data[p++];
 			else
 				p++;
 		}
 		// no more particle properties to load, so we can change type here without messing up loading
-		if (i && i<=NPART)
+		if (i && i<=int(particles.size()))
 		{
 			if (ver<90 && particles[i-1].type == PT_PHOT)
 			{
@@ -2114,7 +2116,7 @@ std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 	PlaneAdapter<std::vector<unsigned>> partsPosFirstMap(partS, 0);
 	PlaneAdapter<std::vector<unsigned>> partsPosLastMap(partS, 0);
 	PlaneAdapter<std::vector<unsigned>> partsPosCount(partS, 0);
-	std::vector<unsigned> partsPosLink(NPART, 0);
+	std::vector<unsigned> partsPosLink(int(particles.size()), 0);
 	unsigned int soapCount = 0;
 	for(auto i = 0; i < particlesCount; i++)
 	{
@@ -2167,11 +2169,11 @@ std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 	auto &properties = Particle::GetProperties();
 	// Allocate enough space to store all Particles and 3 bytes on top of that per Particle, for the field descriptors.
 	// In practice, a Particle will never need as much space in the save as in memory; this is just an upper bound to simplify allocation.
-	std::vector<unsigned char> partsData(NPART * (sizeof(Particle)+3));
+	std::vector<unsigned char> partsData(int(particles.size()) * (sizeof(Particle)+3));
 	unsigned int partsDataLen = 0;
-	std::vector<unsigned> partsSaveIndex(NPART);
+	std::vector<unsigned> partsSaveIndex(int(particles.size()));
 	unsigned int partsCount = 0;
-	std::fill(partsSaveIndex.data(), partsSaveIndex.data() + NPART, 0);
+	std::fill(partsSaveIndex.data(), partsSaveIndex.data() + int(particles.size()), 0);
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
 	std::set<int> paletteSet;
@@ -2512,7 +2514,7 @@ std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 					//linkedIndex is index within saved particles + 1, 0 means not saved or no link
 
 					unsigned linkedIndex = 0;
-					if ((particles[i].ctype&2) && particles[i].tmp>=0 && particles[i].tmp<NPART)
+					if ((particles[i].ctype&2) && particles[i].tmp>=0 && particles[i].tmp<int(particles.size()))
 					{
 						linkedIndex = partsSaveIndex[particles[i].tmp];
 					}
@@ -2899,7 +2901,7 @@ bool GameSave::PressureInTmp3(int type)
 
 GameSave& GameSave::operator << (Particle &v)
 {
-	if(particlesCount<NPART && v.type)
+	if(particlesCount<int(particles.size()) && v.type)
 	{
 		particles[particlesCount++] = v;
 	}

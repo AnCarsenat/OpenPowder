@@ -174,7 +174,7 @@ std::vector<char> VideoBuffer::ToPPM() const
 
 template struct RasterDrawMethods<VideoBuffer>;
 
-Graphics::Graphics()
+Graphics::Graphics(Vec2<int> size) : video(size, 0)
 {}
 
 void Graphics::draw_icon(int x, int y, Icon icon, unsigned char alpha, bool invert)

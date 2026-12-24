@@ -41,5 +41,5 @@ struct RendererSettings
 	float fireIntensity = 1;
 	HdispLimit wantHdispLimitMin = HdispLimitExplicit{ MIN_TEMP };
 	HdispLimit wantHdispLimitMax = HdispLimitExplicit{ MAX_TEMP };
-	Rect<int> autoHdispLimitArea = RES.OriginRect();
+	Rect<int> autoHdispLimitArea = MAXRES.OriginRect();
 };

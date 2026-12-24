@@ -31,7 +31,7 @@ RGB PressureToColour(float pres);
 class Renderer : private RendererSettings, public RasterDrawMethods<Renderer>
 {
 	RendererFrame video;
-	std::array<pixel, WINDOW.X * RES.Y> persistentVideo;
+	std::array<pixel, RendererFrameSize.X * RendererFrameSize.Y> persistentVideo;
 	RendererFrame warpVideo;
 	RendererStats stats;
 
@@ -43,9 +43,9 @@ class Renderer : private RendererSettings, public RasterDrawMethods<Renderer>
 	friend struct RasterDrawMethods<Renderer>;
 
 	RNG rng;
-	unsigned char fire_r[YCELLS][XCELLS];
-	unsigned char fire_g[YCELLS][XCELLS];
-	unsigned char fire_b[YCELLS][XCELLS];
+	unsigned char fire_r[MAX_YCELLS][MAX_XCELLS];
+	unsigned char fire_g[MAX_YCELLS][MAX_XCELLS];
+	unsigned char fire_b[MAX_YCELLS][MAX_XCELLS];
 	unsigned int fire_alpha[CELL*3][CELL*3];
 
 	void DrawBlob(Vec2<int> pos, RGB colour);

@@ -13,13 +13,17 @@
 
 // DFT is cyclic in nature; gravity would wrap around sort of like in loop mode without the 2x here;
 // in fact it still does, it's just not as visible. the arrays are 2x as big along all dimensions as normal cell maps
-constexpr auto blocks = CELLS * 2;
+struct GravitySize
+{
+	Vec2<int> cells;
+	Vec2<int> blocks = cells * 2;
 
-// https://www.fftw.org/fftw3_doc/Multi_002dDimensional-DFTs-of-Real-Data.html#Multi_002dDimensional-DFTs-of-Real-Data
-constexpr auto transSize = (blocks.X / 2 + 1) * blocks.Y;
+	// https://www.fftw.org/fftw3_doc/Multi_002dDimensional-DFTs-of-Real-Data.html#Multi_002dDimensional-DFTs-of-Real-Data
+	int transSize = (blocks.X / 2 + 1) * blocks.Y;
 
-// NCELL * 4 is size of data array, scaling needed because FFTW calculates an unnormalized DFT
-constexpr auto scaleFactor = -float(M_GRAV) / (NCELL * 4);
+	// cells.X * cells.Y * 4 is size of data array, scaling needed because FFTW calculates an unnormalized DFT
+	float scaleFactor = -float(M_GRAV) / (cells.X * cells.Y * 4);
+};
 
 static_assert(sizeof(std::complex<float>) == sizeof(fftwf_complex));
 struct FftwArrayDeleter        { void operator ()(float               ptr[]) const { fftwf_free(ptr);         } };
@@ -37,7 +41,7 @@ FftwComplexArrayPtr FftwComplexArray(size_t size)
 	return FftwComplexArrayPtr(reinterpret_cast<std::complex<float> *>(fftwf_malloc(size * sizeof(std::complex<float>))));
 }
 
-struct GravityImpl : public Gravity
+struct GravityImpl : public Gravity, public GravitySize
 {
 	FftwArrayPtr                            massBig , forceXBig , forceYBig ;
 	FftwComplexArrayPtr kernelXT, kernelYT, massBigT, forceXBigT, forceYBigT;
@@ -54,6 +58,9 @@ struct GravityImpl : public Gravity
 	GravityOutput gravOut;
 	bool copyGravOut = false;
 
+	GravityImpl(Vec2<int> newCells) : GravitySize{ newCells }
+	{
+	}
 	~GravityImpl();
 
 	void Init();
@@ -102,12 +109,12 @@ void GravityImpl::Wait()
 void GravityImpl::Work()
 {
 	{
-		auto massBigP = MakePlane<blocks.X, blocks.Y>(blocks, massBig.get());
-		for (auto p : CELLS.OriginRect())
+		auto massBigP = MakePlane(blocks, massBig.get());
+		for (auto p : cells.OriginRect())
 		{
 			// used to be a membwand but we'd need a new buffer for this,
 			// not worth it just to make this unalinged copy faster
-			massBigP[p + CELLS] = gravIn.mask[p] ? gravIn.mass[p] : 0.f;
+			massBigP[p + cells] = gravIn.mask[p] ? gravIn.mass[p] : 0.f;
 		}
 	}
 	fftwf_execute(massForward.get());
@@ -122,9 +129,9 @@ void GravityImpl::Work()
 	fftwf_execute(forceXInverse.get());
 	fftwf_execute(forceYInverse.get());
 	{
-		auto forceXBigP = MakePlane<blocks.X, blocks.Y>(blocks, forceXBig.get());
-		auto forceYBigP = MakePlane<blocks.X, blocks.Y>(blocks, forceYBig.get());
-		for (auto p : CELLS.OriginRect())
+		auto forceXBigP = MakePlane(blocks, forceXBig.get());
+		auto forceYBigP = MakePlane(blocks, forceYBig.get());
+		for (auto p : cells.OriginRect())
 		{
 			// similarly
 			gravOut.forceX[p] = gravIn.mask[p] ? forceXBigP[p] : 0;
@@ -157,12 +164,12 @@ void GravityImpl::Init()
 	auto kernelYRaw = FftwArray(blocks.X * blocks.Y);
 	auto kernelXForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, kernelXRaw.get(), reinterpret_cast<fftwf_complex *>(kernelXT.get()), fftwPlanFlags));
 	auto kernelYForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, kernelYRaw.get(), reinterpret_cast<fftwf_complex *>(kernelYT.get()), fftwPlanFlags));
-	auto kernelX = MakePlane<blocks.X, blocks.Y>(blocks, kernelXRaw.get());
-	auto kernelY = MakePlane<blocks.X, blocks.Y>(blocks, kernelYRaw.get());
+	auto kernelX = MakePlane(blocks, kernelXRaw.get());
+	auto kernelY = MakePlane(blocks, kernelYRaw.get());
 	//calculate velocity map caused by a point mass
 	for (auto p : blocks.OriginRect())
 	{
-		auto d = p - CELLS;
+		auto d = p - cells;
 		if (d == Vec2{ 0, 0 })
 		{
 			kernelX[p] = 0.f;
@@ -230,8 +237,8 @@ void Gravity::Exchange(GravityOutput &gravOut, GravityInput &gravIn, bool forceR
 
 	// pass input (but same input => same output)
 	if (forceRecalc ||
-	    std::memcmp(&fftGravity->gravIn.mass[{ 0, 0 }], &gravIn.mass[{ 0, 0 }], NCELL * sizeof(float)) ||
-	    std::memcmp(&fftGravity->gravIn.mask[{ 0, 0 }], &gravIn.mask[{ 0, 0 }], NCELL * sizeof(float)))
+	    std::memcmp(&fftGravity->gravIn.mass[{ 0, 0 }], &gravIn.mass[{ 0, 0 }], MAX_NCELL * sizeof(float)) ||
+	    std::memcmp(&fftGravity->gravIn.mask[{ 0, 0 }], &gravIn.mask[{ 0, 0 }], MAX_NCELL * sizeof(float)))
 	{
 		fftGravity->copyGravOut = true;
 		std::swap(gravIn.mass, fftGravity->gravIn.mass);
@@ -240,9 +247,9 @@ void Gravity::Exchange(GravityOutput &gravOut, GravityInput &gravIn, bool forceR
 	}
 }
 
-GravityPtr Gravity::Create()
+GravityPtr Gravity::Create(Vec2<int> cells)
 {
-	return GravityPtr(new GravityImpl());
+	return GravityPtr(new GravityImpl(cells));
 }
 
 void GravityDeleter::operator ()(Gravity *ptr) const

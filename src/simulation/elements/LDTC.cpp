@@ -116,7 +116,7 @@ static int update(UPDATE_FUNC_ARGS)
 					yStep * (yCurrent - y) <= maxRange);
 					xCurrent += xStep, yCurrent += yStep)
 				{
-					if (!(xCurrent>=0 && yCurrent>=0 && xCurrent<XRES && yCurrent<YRES))
+					if (!(xCurrent>=0 && yCurrent>=0 && xCurrent<sim->xres && yCurrent<sim->yres))
 						break; // We're out of bounds! Oops!
 					int rr = pmap[yCurrent][xCurrent];
 					if (!rr && !ignoreEnergy)
@@ -159,7 +159,7 @@ static int update(UPDATE_FUNC_ARGS)
 							parts[ID(r)].ctype = photonWl;
 							nx += rx;
 							ny += ry;
-							if (nx < 0 || ny < 0 || nx >= XRES || ny >= YRES)
+							if (nx < 0 || ny < 0 || nx >= sim->xres || ny >= sim->yres)
 								break;
 							r = pmap[ny][nx];
 						}

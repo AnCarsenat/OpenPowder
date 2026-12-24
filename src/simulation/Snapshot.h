@@ -2,6 +2,7 @@
 #include "Particle.h"
 #include "Sign.h"
 #include "Stickman.h"
+#include "SimulationConfig.h"
 #include "common/tpt-rand.h"
 #include <vector>
 #include <array>
@@ -11,6 +12,9 @@
 class Snapshot
 {
 public:
+	int XCells = XCELLS;
+	int YCells = YCELLS;
+
 	std::vector<float> AirPressure;
 	std::vector<float> AirVelocityX;
 	std::vector<float> AirVelocityY;

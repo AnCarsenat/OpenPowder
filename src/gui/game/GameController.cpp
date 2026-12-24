@@ -481,10 +481,10 @@ void GameController::ToolDrag(int toolSelection, ui::Point point1, ui::Point poi
 	activeTool->Drag(sim, cBrush, point1, point2);
 }
 
-static Rect<int> SaneSaveRect(Vec2<int> point1, Vec2<int> point2)
+static Rect<int> SaneSaveRect(const Simulation &sim, Vec2<int> point1, Vec2<int> point2)
 {
-	point1 = point1.Clamp(RES.OriginRect());
-	point2 = point2.Clamp(RES.OriginRect());
+	point1 = point1.Clamp(sim.res.OriginRect());
+	point2 = point2.Clamp(sim.res.OriginRect());
 	auto tlx = std::min(point1.X, point2.X);
 	auto tly = std::min(point1.Y, point2.Y);
 	auto brx = std::max(point1.X, point2.X);
@@ -499,7 +499,7 @@ ByteString GameController::StampRegion(ui::Point point1, ui::Point point2)
 
 ByteString GameController::StampRegion(ui::Point point1, ui::Point point2, bool includePressure)
 {
-	auto newSave = gameModel->GetSimulation()->Save(includePressure, SaneSaveRect(point1, point2));
+	auto newSave = gameModel->GetSimulation()->Save(includePressure, SaneSaveRect(*gameModel->GetSimulation(), point1, point2));
 	if(newSave)
 	{
 		newSave->paused = gameModel->GetPaused();
@@ -517,7 +517,7 @@ ByteString GameController::StampRegion(ui::Point point1, ui::Point point2, bool 
 
 void GameController::CopyRegion(ui::Point point1, ui::Point point2)
 {
-	auto newSave = gameModel->GetSimulation()->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), SaneSaveRect(point1, point2));
+	auto newSave = gameModel->GetSimulation()->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), SaneSaveRect(*gameModel->GetSimulation(), point1, point2));
 	if(newSave)
 	{
 		Json::Value clipboardInfo;
@@ -786,7 +786,7 @@ void GameController::ResetAir()
 {
 	Simulation * sim = gameModel->GetSimulation();
 	sim->air->Clear();
-	for (int i = 0; i < NPART; i++)
+	for (int i = 0; i < sim->parts.limit; i++)
 	{
 		if (GameSave::PressureInTmp3(sim->parts[i].type))
 		{
@@ -799,7 +799,7 @@ void GameController::ResetSpark()
 {
 	auto &sd = SimulationData::CRef();
 	Simulation * sim = gameModel->GetSimulation();
-	for (int i = 0; i < NPART; i++)
+	for (int i = 0; i < sim->parts.limit; i++)
 	{
 		if (sim->parts[i].type == PT_SPRK)
 		{
@@ -917,6 +917,12 @@ void GameController::Update()
 
 	auto &sd = SimulationData::CRef();
 	ui::Point pos = gameView->GetMousePosition();
+	if (auto &camera = gameModel->GetCamera(); camera.GetWorld() != gameModel->GetSimulation()->res)
+	{
+		// undoing and loading saves may change the size too
+		camera.SetWorld(gameModel->GetSimulation()->res);
+		gameView->CameraChanged();
+	}
 	gameModel->GetRendererSettings().mousePos = PointTranslate(pos);
 	if (pos.X < XRES && pos.Y < YRES)
 		gameView->SetSample(gameModel->GetSimulation()->GetSample(PointTranslate(pos).X, PointTranslate(pos).Y));
@@ -926,7 +932,7 @@ void GameController::Update()
 	Simulation * sim = gameModel->GetSimulation();
 	if (gameModel->IsSimRunning())
 	{
-		gameModel->UpdateUpTo(NPART);
+		gameModel->UpdateUpTo(gameModel->GetSimulation()->parts.limit);
 	}
 	else
 	{
@@ -1240,7 +1246,7 @@ void GameController::OpenSearch(String searchText)
 void GameController::OpenLocalSaveWindow(bool asCurrent)
 {
 	Simulation * sim = gameModel->GetSimulation();
-	auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), RES.OriginRect());
+	auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), sim->res.OriginRect());
 	if(!gameSave)
 	{
 		new ErrorMessage("Error", "Unable to build save.");
@@ -1444,13 +1450,47 @@ void GameController::OpenRenderOptions()
 	ui::Engine::Ref().ShowWindow(renderOptions->GetView());
 }
 
+bool GameController::CheckUploadSize()
+{
+	if (gameModel->GetSimulation()->cells == CELLS)
+	{
+		return true;
+	}
+	new ErrorMessage("Cannot upload", String::Build(
+		"The server only accepts simulations of the standard size, ", XRES, " by ", YRES, ".\n\n"
+		"To upload this simulation, set the world size to standard in the settings, which keeps only the top left part. "
+		"To keep all of it, save it to your hard drive instead."
+	));
+	return false;
+}
+
+void GameController::SetWorldSize(Vec2<int> cells)
+{
+	auto *sim = gameModel->GetSimulation();
+	if (sim->cells == cells)
+	{
+		return;
+	}
+	HistorySnapshot();
+	gameView->PauseRendererThread();
+	auto gameSave = sim->Save(true, sim->res.OriginRect());
+	gameModel->SetWorldSize(cells);
+	sim->Load(gameSave.get(), true, { 0, 0 });
+	gameModel->GetCamera().SetWorld(sim->res);
+	gameView->CameraChanged();
+}
+
 void GameController::OpenSaveWindow()
 {
+	if (!CheckUploadSize())
+	{
+		return;
+	}
 	auto user = gameModel->GetUser();
 	if (user)
 	{
 		Simulation * sim = gameModel->GetSimulation();
-		auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), RES.OriginRect());
+		auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), sim->res.OriginRect());
 		if(!gameSave)
 		{
 			new ErrorMessage("Error", "Unable to build save.");
@@ -1489,11 +1529,15 @@ void GameController::OpenSaveWindow()
 
 void GameController::SaveAsCurrent()
 {
+	if (!CheckUploadSize())
+	{
+		return;
+	}
 	auto user = gameModel->GetUser();
 	if (gameModel->GetSave() && gameModel->GetSave()->IsOwn())
 	{
 		Simulation * sim = gameModel->GetSimulation();
-		auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), RES.OriginRect());
+		auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), sim->res.OriginRect());
 		if(!gameSave)
 		{
 			new ErrorMessage("Error", "Unable to build save.");

@@ -194,7 +194,7 @@ void PropertyTool::OpenWindow(Simulation *sim, std::optional<int> takePropertyFr
 
 void PropertyTool::SetProperty(Simulation *sim, ui::Point position)
 {
-	if(position.X<0 || position.X>XRES || position.Y<0 || position.Y>YRES || !configuration)
+	if(position.X<0 || position.X>sim->xres || position.Y<0 || position.Y>sim->yres || !configuration)
 		return;
 	int i = sim->pmap[position.Y][position.X];
 	if(!i)
@@ -209,7 +209,7 @@ void PropertyTool::Draw(Simulation *sim, Brush const &cBrush, ui::Point position
 	for (ui::Point off : cBrush)
 	{
 		ui::Point coords = position + off;
-		if (coords.X >= 0 && coords.Y >= 0 && coords.X < XRES && coords.Y < YRES)
+		if (coords.X >= 0 && coords.Y >= 0 && coords.X < sim->xres && coords.Y < sim->yres)
 			SetProperty(sim, coords);
 	}
 }

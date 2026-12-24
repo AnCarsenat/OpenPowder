@@ -1,4 +1,5 @@
 #include "DebugParts.h"
+#include <algorithm>
 
 #include "gui/interface/Engine.h"
 
@@ -18,15 +19,22 @@ void DebugParts::Draw()
 	Graphics * g = ui::Engine::Ref().g;
 
 	int x = 0, y = 0, lpx = 0, lpy = 0;
-	String info = String::Build(sim->parts.active, "/", NPART, " (", Format::Precision((float)sim->parts.active/(NPART)*100.0f, 2), "%)");
-	for (int i = 0; i < NPART; i++)
+	String info = String::Build(sim->parts.active, "/", sim->parts.limit, " (", Format::Precision((float)sim->parts.active/(sim->parts.limit)*100.0f, 2), "%)");
+	// one pixel stands for this many particles, more than 1 if the simulation is larger than the window
+	auto step = (sim->parts.limit + NPART - 1) / NPART;
+	for (int i = 0; i < sim->parts.limit; i += step)
 	{
-		if (sim->parts[i].type)
+		auto used = false;
+		for (int j = i; j < std::min(i + step, sim->parts.limit); j++)
+		{
+			used = used || sim->parts[j].type;
+		}
+		if (used)
 			g->AddPixel({ x, y }, 0xFFFFFF_rgb .WithAlpha(180));
 		else
 			g->AddPixel({ x, y }, 0x000000_rgb .WithAlpha(180));
 
-		if (i == sim->parts.active - 1)
+		if (i <= sim->parts.active - 1 && sim->parts.active - 1 < i + step)
 		{
 			lpx = x;
 			lpy = y;

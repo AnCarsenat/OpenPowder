@@ -56,7 +56,7 @@ static int update(UPDATE_FUNC_ARGS)
 	{
 		rx = sim->rng.between(-10, 10);
 		ry = sim->rng.between(-10, 10);
-		if (x+rx >= 0 && x+rx < XRES && y+ry >= 0 && y+ry < YRES && (rx || ry))
+		if (x+rx >= 0 && x+rx < sim->xres && y+ry >= 0 && y+ry < sim->yres && (rx || ry))
 		{
 			r = pmap[y+ry][x+rx];
 			if (!r)

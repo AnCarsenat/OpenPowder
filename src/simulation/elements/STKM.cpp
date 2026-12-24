@@ -102,7 +102,7 @@ void drawLineVec(Simulation *sim, Vec2<int> start, Vec2<int> end, int type)
 	RasterizeLine<false>(start, end,
 		[sim, type](Vec2<int> pos)
 		{
-			if (InBounds(pos.X, pos.Y) && !sim->pmap[pos.Y][pos.X])
+			if (sim->InBounds(pos.X, pos.Y) && !sim->pmap[pos.Y][pos.X])
 				sim->create_part(-1, pos.X, pos.Y, type);
 		}
 	);
@@ -195,9 +195,9 @@ void simAngle(bool dir, Vec2<float> a, Vec2<float>& b, Vec2<float>& c)
 	}
 }
 
-bool VecInBounds(Vec2<float> pos)
+static bool VecInBounds(const Simulation *sim, Vec2<float> pos)
 {
-	return InBounds((int)pos.X, (int)pos.Y);
+	return sim->InBounds((int)pos.X, (int)pos.Y);
 }
 
 // Check if a point moving from prev to curr collides with something.
@@ -215,7 +215,7 @@ bool collide(Simulation* sim, int t, Vec2<float> prev, Vec2<float>& curr, bool m
 
 	// Put an upper bound on the number of steps.
 	// Since we ignore EDGE_LOOP mode here, the bound below is fine.
-	steps = std::clamp(steps, 0, XRES+YRES);
+	steps = std::clamp(steps, 0, sim->xres+sim->yres);
 
 	if (steps > 0)
 	{
@@ -231,7 +231,7 @@ bool collide(Simulation* sim, int t, Vec2<float> prev, Vec2<float>& curr, bool m
 			bool hitSomething = false;
 
 			// Check if we hit something
-			if (InBounds(ipx, ipy))
+			if (sim->InBounds(ipx, ipy))
 			{
 				hitSomething = !sim->eval_move(t, ipx, ipy, nullptr);
 
@@ -326,7 +326,7 @@ bool collide(Simulation* sim, int t, Vec2<float> prev, Vec2<float>& curr, bool m
 // Check if a given position contains a liquid
 bool isLiquid(Simulation* sim, Vec2<float> pos)
 {
-	if (VecInBounds(pos))
+	if (VecInBounds(sim, pos))
 	{
 		auto r = sim->pmap[int(pos.Y)][int(pos.X)];
 
@@ -345,7 +345,7 @@ bool isLiquid(Simulation* sim, Vec2<float> pos)
 // Check if a given position is free (i.e. contains air)
 bool isAir(Simulation* sim, Vec2<float> pos)
 {
-	if (VecInBounds(pos))
+	if (VecInBounds(sim, pos))
 	{
 		auto r = sim->pmap[int(pos.Y)][int(pos.X)];
 
@@ -417,7 +417,7 @@ void Element_STKM_interact(Simulation *sim, playerst *playerp, int i, int x, int
 	auto &elements = sd.elements;
 	int r;
 
-	if (!InBounds(x, y) || !sim->parts[i].type)
+	if (!sim->InBounds(x, y) || !sim->parts[i].type)
 		return;
 
 	r = sim->pmap[y][x];
@@ -670,9 +670,9 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 	for(int j = 1; j < 4; j += 2)
 	{
 		// If we are moving from the occupied spot, use the old collision method
-		if (VecInBounds(playerp->legsp[j]) && !sim->eval_move(t, int(playerp->legsp[j].X), int(playerp->legsp[j].Y), nullptr))
+		if (VecInBounds(sim, playerp->legsp[j]) && !sim->eval_move(t, int(playerp->legsp[j].X), int(playerp->legsp[j].Y), nullptr))
 		{
-			if (VecInBounds(playerp->legs[j]) && !sim->eval_move(t, int(playerp->legs[j].X), int(playerp->legs[j].Y), nullptr))
+			if (VecInBounds(sim, playerp->legs[j]) && !sim->eval_move(t, int(playerp->legs[j].X), int(playerp->legs[j].Y), nullptr))
 				playerp->legs[j] = playerp->legsp[j];
 		}
 		else
@@ -997,7 +997,7 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 			auto &elements = sd.elements;
 
 			auto r = 0;
-			if (InBounds(sx, sy))
+			if (sim->InBounds(sx, sy))
 				r = pmap[sy][sx];
 
 			// Spark conductive solids
@@ -1009,7 +1009,7 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 			{
 				int bx = sx/CELL, by = sy/CELL;
 
-				if (InCellBounds(bx, by))
+				if (sim->InCellBounds(bx, by))
 				{
 					const float fanVel = 5.0f;
 					sim->vx[by][bx] = prevHorizVec.X*fanVel;
@@ -1094,13 +1094,13 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 								// This repeats the looping code from do_move
 								float nxf = newHeadPos.X, nyf = newHeadPos.Y;
 								int nx = (int)(nxf+0.5f), ny = (int)(nyf+0.5f);
-								bool x_ok = (nx >= CELL && nx < XRES-CELL);
-								bool y_ok = (ny >= CELL && ny < YRES-CELL);
+								bool x_ok = (nx >= CELL && nx < sim->xres-CELL);
+								bool y_ok = (ny >= CELL && ny < sim->yres-CELL);
 
 								if (!x_ok)
-									nxf = remainder_p(nxf-CELL+.5f, XRES-CELL*2.0f)+CELL-.5f;
+									nxf = remainder_p(nxf-CELL+.5f, sim->xres-CELL*2.0f)+CELL-.5f;
 								if (!y_ok)
-									nyf = remainder_p(nyf-CELL+.5f, YRES-CELL*2.0f)+CELL-.5f;
+									nyf = remainder_p(nyf-CELL+.5f, sim->yres-CELL*2.0f)+CELL-.5f;
 
 								nx = (int)(nxf+0.5f);
 								ny = (int)(nyf+0.5f);
@@ -1229,7 +1229,7 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 		auto leg = playerp->legs[j];
 		Vec2<int> dot{int(leg.X)/CELL, int(leg.Y)/CELL};
 
-		if (InCellBounds(dot.X, dot.Y) && sim->bmap[dot.Y][dot.X] == WL_DETECT)
+		if (sim->InCellBounds(dot.X, dot.Y) && sim->bmap[dot.Y][dot.X] == WL_DETECT)
 			sim->set_emap(dot.X, dot.Y);
 	}
 
@@ -1286,7 +1286,7 @@ int Element_STKM_run_stickman(playerst *playerp, UPDATE_FUNC_ARGS)
 	// Extreme stretching kills stickmen
 	for (int leg = 0; leg < 4; leg++)
 	{
-		if (std::abs(parts[i].x - playerp->legs[leg].X) > XRES || std::abs(parts[i].y - playerp->legs[leg].Y) > YRES)
+		if (std::abs(parts[i].x - playerp->legs[leg].X) > sim->xres || std::abs(parts[i].y - playerp->legs[leg].Y) > sim->yres)
 		{
 			die(sim, playerp, i);
 			return 1;
@@ -1304,7 +1304,7 @@ int Element_STKM_run_stickman(playerst *playerp, UPDATE_FUNC_ARGS)
 	// Search for an element near the head
 	for (int rx=-2; rx<=2; rx++)
 		for (int ry=-2; ry<=2; ry++)
-			if (InBounds(x+rx, y+ry) && (rx || ry))
+			if (sim->InBounds(x+rx, y+ry) && (rx || ry))
 			{
 				auto r = pmap[y+ry][x+rx];
 				if (!r)
@@ -1419,7 +1419,7 @@ int Element_STKM_run_stickman(playerst *playerp, UPDATE_FUNC_ARGS)
 				int cx = cntr.X + rx;
 				int cy = cntr.Y + ry;
 
-				if (InBounds(cx, cy) && (cx != x || cy != y) && (rx*rx + ry*ry <= 64))
+				if (sim->InBounds(cx, cy) && (cx != x || cy != y) && (rx*rx + ry*ry <= 64))
 				{
 					auto r = pmap[cy][cx];
 					if (!r)
@@ -1446,7 +1446,7 @@ void Element_STKM_interact_legacy(Simulation *sim, playerst *playerp, int i, int
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
 	int r;
-	if (x<0 || y<0 || x>=XRES || y>=YRES || !sim->parts[i].type)
+	if (x<0 || y<0 || x>=sim->xres || y>=sim->yres || !sim->parts[i].type)
 		return;
 	r = sim->pmap[y][x];
 	if (r)
@@ -1618,7 +1618,7 @@ int Element_STKM_run_stickman_legacy(playerst *playerp, UPDATE_FUNC_ARGS)
 		else
 			movingLeg = dl<dr ? 1 : 3;
 
-		if (VecInBounds(playerp->legs[movingLeg]) && !sim->eval_move(t, int(playerp->legs[movingLeg].X), int(playerp->legs[movingLeg].Y), nullptr))
+		if (VecInBounds(sim, playerp->legs[movingLeg]) && !sim->eval_move(t, int(playerp->legs[movingLeg].X), int(playerp->legs[movingLeg].Y), nullptr))
 		{
 			playerp->accs[movingLeg] = movingDir*3.0f - downDir*3.0f; // Foot
 			playerp->accs[movingLeg-1] = movingDir; // Knee
@@ -1693,8 +1693,8 @@ int Element_STKM_run_stickman_legacy(playerst *playerp, UPDATE_FUNC_ARGS)
 				}
 			}
 		}
-		else if ((VecInBounds(playerp->legs[1]) && !sim->eval_move(t, int(playerp->legs[1].X), int(playerp->legs[1].Y), nullptr)) ||
-				 (VecInBounds(playerp->legs[3]) && !sim->eval_move(t, int(playerp->legs[3].X), int(playerp->legs[3].Y), nullptr)))
+		else if ((VecInBounds(sim, playerp->legs[1]) && !sim->eval_move(t, int(playerp->legs[1].X), int(playerp->legs[1].Y), nullptr)) ||
+				 (VecInBounds(sim, playerp->legs[3]) && !sim->eval_move(t, int(playerp->legs[3].X), int(playerp->legs[3].Y), nullptr)))
 		{
 			parts[i].vx -= 4*downDir.X;
 			parts[i].vy -= 4*downDir.Y;
@@ -1708,14 +1708,14 @@ int Element_STKM_run_stickman_legacy(playerst *playerp, UPDATE_FUNC_ARGS)
 	{
 		auto foot = playerp->legs[2*j+1];
 
-		if (InCellBounds(int(foot.X+0.5f)/CELL, int(foot.Y+0.5f)/CELL) && sim->bmap[(int)(foot.Y+0.5f)/CELL][(int)(foot.X+0.5f)/CELL]==WL_DETECT)
+		if (sim->InCellBounds(int(foot.X+0.5f)/CELL, int(foot.Y+0.5f)/CELL) && sim->bmap[(int)(foot.Y+0.5f)/CELL][(int)(foot.X+0.5f)/CELL]==WL_DETECT)
 			sim->set_emap((int)foot.X/CELL, (int)foot.Y/CELL);
 	}
 
 	// Searching for particles near head
 	for (rx=-2; rx<3; rx++)
 		for (ry=-2; ry<3; ry++)
-			if (InBounds(x+rx, y+ry) && (rx || ry))
+			if (sim->InBounds(x+rx, y+ry) && (rx || ry))
 			{
 				r = pmap[y+ry][x+rx];
 				if (!r)
@@ -1777,12 +1777,12 @@ int Element_STKM_run_stickman_legacy(playerst *playerp, UPDATE_FUNC_ARGS)
 						int airx = rx + 3*((((int)playerp->pcomm)&0x02) == 0x02) - 3*((((int)playerp->pcomm)&0x01) == 0x01)+j;
 						int airy = ry+k;
 						sim->pv[airy/CELL][airx/CELL] += 0.03f;
-						if (airy + CELL < YRES)
+						if (airy + CELL < sim->yres)
 							sim->pv[airy/CELL+1][airx/CELL] += 0.03f;
-						if (airx + CELL < XRES)
+						if (airx + CELL < sim->xres)
 						{
 							sim->pv[airy/CELL][airx/CELL+1] += 0.03f;
-							if (airy + CELL < YRES)
+							if (airy + CELL < sim->yres)
 								sim->pv[airy/CELL+1][airx/CELL+1] += 0.03f;
 						}
 					}
@@ -1791,7 +1791,7 @@ int Element_STKM_run_stickman_legacy(playerst *playerp, UPDATE_FUNC_ARGS)
 				np = -1;
 			else
 				np = sim->create_part(-1, rx, ry, playerp->elem);
-			if ( (np < NPART) && np>=0)
+			if ( (np < sim->parts.limit) && np>=0)
 			{
 				if (playerp->elem == PT_PHOT)
 				{
@@ -1858,14 +1858,14 @@ int Element_STKM_run_stickman_legacy(playerst *playerp, UPDATE_FUNC_ARGS)
 
 	for(int j = 1; j < 4; j += 2)
 	{
-		if (VecInBounds(playerp->legs[j]) && !sim->eval_move(t, int(playerp->legs[j].X), int(playerp->legs[j].Y), nullptr))
+		if (VecInBounds(sim, playerp->legs[j]) && !sim->eval_move(t, int(playerp->legs[j].X), int(playerp->legs[j].Y), nullptr))
 			playerp->legs[j] = playerp->legsp[j];
 	}
 
 	// This makes stick man "pop" from obstacles
 	for(int j = 1; j < 4; j += 2)
 	{
-		if (VecInBounds(playerp->legs[j]) && !sim->eval_move(t, int(playerp->legs[j].X), int(playerp->legs[j].Y), nullptr))
+		if (VecInBounds(sim, playerp->legs[j]) && !sim->eval_move(t, int(playerp->legs[j].X), int(playerp->legs[j].Y), nullptr))
 		{
 			auto swap = playerp->legs[j];
 			playerp->legs[j] = playerp->legsp[j];

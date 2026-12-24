@@ -218,7 +218,7 @@ GameView::GameView():
 	mousePosition(0, 0)
 {
 	contributesToFps = true;
-	worldGraphics = std::make_unique<Graphics>();
+	worldGraphics = std::make_unique<Graphics>(RendererFrameSize);
 
 	int currentX = 1;
 	//Set up UI
@@ -953,7 +953,7 @@ ByteString GameView::TakeScreenshot(int captureUI, int fileType)
 	}
 	else
 	{
-		screenshot = std::make_unique<VideoBuffer>(rendererFrame->data(), RES, WINDOW.X);
+		screenshot = std::make_unique<VideoBuffer>(rendererFrame->data(), sim->res, rendererFrame->Size().X);
 	}
 
 	ByteString filename;
@@ -1703,28 +1703,47 @@ void GameView::CameraChanged()
 	}
 }
 
-void GameView::DrawWorld(Graphics *g) const
+void GameView::DrawWorld(Graphics *g, const pixel *world, int stride) const
 {
 	auto &camera = c->GetCamera();
-	if (camera.IsIdentity())
+	auto worldSize = camera.GetWorld();
+	std::array<int, XRES + 1> worldX;
+	for (int x = 0; x <= XRES; ++x)
 	{
-		std::copy_n(worldGraphics->Data(), WINDOWW * YRES, g->Data());
-		return;
-	}
-	std::array<int, XRES> worldX;
-	for (int x = 0; x < XRES; ++x)
-	{
-		worldX[x] = camera.WindowToWorld({ x, 0 }).X;
+		worldX[x] = std::min(camera.WindowToWorld({ x, 0 }).X, worldSize.X);
 	}
 	for (int y = 0; y < YRES; ++y)
 	{
-		auto *from = worldGraphics->Data() + camera.WindowToWorld({ 0, y }).Y * worldGraphics->Size().X;
+		auto worldY1 = camera.WindowToWorld({ 0, y }).Y;
+		auto worldY2 = std::min(camera.WindowToWorld({ 0, y + 1 }).Y, worldSize.Y);
 		auto *to = g->Data() + y * WINDOWW;
+		std::fill(to + XRES, to + WINDOWW, 0);
+		if (camera.GetScale() >= 1.0)
+		{
+			auto *from = world + worldY1 * stride;
+			for (int x = 0; x < XRES; ++x)
+			{
+				to[x] = from[worldX[x]];
+			}
+			continue;
+		}
+		// More than one particle per pixel: show their average so that none of them disappear.
 		for (int x = 0; x < XRES; ++x)
 		{
-			to[x] = from[worldX[x]];
+			int red = 0, green = 0, blue = 0, count = 0;
+			for (int wy = worldY1; wy < worldY2; ++wy)
+			{
+				for (int wx = worldX[x]; wx < worldX[x + 1]; ++wx)
+				{
+					auto colour = RGB::Unpack(world[wx + wy * stride]);
+					red += colour.Red;
+					green += colour.Green;
+					blue += colour.Blue;
+					count += 1;
+				}
+			}
+			to[x] = count ? RGB(red / count, green / count, blue / count).Pack() : 0;
 		}
-		std::fill(to + XRES, to + WINDOWW, 0);
 	}
 }
 
@@ -2256,7 +2275,7 @@ void GameView::OnDraw()
 			WaitForRendererThread();
 			AfterSimDraw(*sim);
 			rendererStats = ren->GetStats();
-			*rendererThreadResult = ren->GetVideo();
+			std::copy_n(ren->GetVideo().data(), RendererFrameSize.X * sim->yres, rendererThreadResult->data());
 			rendererFrame = rendererThreadResult.get();
 			DispatchRendererThread();
 		}
@@ -2271,7 +2290,7 @@ void GameView::OnDraw()
 		}
 	}
 
-	std::copy_n(rendererFrame->data(), rendererFrame->Size().X * rendererFrame->Size().Y, worldGraphics->Data());
+	std::copy_n(rendererFrame->data(), rendererFrame->Size().X * sim->yres, worldGraphics->Data());
 	// Everything that has a position in the simulation is drawn into worldGraphics, then the camera
 	// decides which part of it is shown.
 	auto *world = worldGraphics.get();
@@ -2354,7 +2373,7 @@ void GameView::OnDraw()
 		{
 			if(selectPoint1.X==-1)
 			{
-				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ XRES, YRES }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ sim->xres, sim->yres }), 0x000000_rgb .WithAlpha(100));
 			}
 			else
 			{
@@ -2363,23 +2382,23 @@ void GameView::OnDraw()
 				int x1 = (selectPoint2.X<selectPoint1.X)?selectPoint2.X:selectPoint1.X;
 				int y1 = (selectPoint2.Y<selectPoint1.Y)?selectPoint2.Y:selectPoint1.Y;
 
-				if(x2>XRES-1)
-					x2 = XRES-1;
-				if(y2>YRES-1)
-					y2 = YRES-1;
+				if(x2>sim->xres-1)
+					x2 = sim->xres-1;
+				if(y2>sim->yres-1)
+					y2 = sim->yres-1;
 
-				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ XRES, y1 }), 0x000000_rgb .WithAlpha(100));
-				world->BlendFilledRect(RectSized(Vec2{ 0, y2+1 }, Vec2{ XRES, YRES-y2-1 }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ sim->xres, y1 }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ 0, y2+1 }, Vec2{ sim->xres, sim->yres-y2-1 }), 0x000000_rgb .WithAlpha(100));
 
 				world->BlendFilledRect(RectSized(Vec2{ 0, y1 }, Vec2{ x1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
-				world->BlendFilledRect(RectSized(Vec2{ x2+1, y1 }, Vec2{ XRES-x2-1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ x2+1, y1 }, Vec2{ sim->xres-x2-1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
 
 				world->XorDottedRect(RectBetween(Vec2{ x1, y1 }, Vec2{ x2, y2 }));
 			}
 		}
 	}
 
-	DrawWorld(g);
+	DrawWorld(g, worldGraphics->Data(), worldGraphics->Size().X);
 	g->RenderZoom();
 
 	if (doScreenshot)
@@ -2390,7 +2409,7 @@ void GameView::OnDraw()
 
 	if(recording)
 	{
-		std::vector<char> data = VideoBuffer(*rendererFrame).ToPPM();
+		std::vector<char> data = VideoBuffer(rendererFrame->data(), sim->res + Vec2{ BARSIZE, 0 }, rendererFrame->Size().X).ToPPM();
 
 		ByteString filename = ByteString::Build("recordings", PATH_SEP_CHAR, recordingFolder, PATH_SEP_CHAR, "frame_", Format::Width(recordingIndex++, 6), ".ppm");
 

@@ -271,6 +271,7 @@ public:
 	bool GetGravityGrid();
 	void ShowGridCheckerboard(bool enableCheckerboard);
 	bool GetGridCheckerboard();
+	void SetWorldSize(Vec2<int> cells); // clears the simulation if the size changes
 	void ClearSimulation();
 	std::vector<Menu*> GetMenuList();
 	std::vector<QuickOption*> GetQuickOptions();

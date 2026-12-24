@@ -41,6 +41,9 @@ struct SnapshotDelta
 		std::vector<HalfHunk<Item>> oldHunks, newHunks;
 	};
 
+	SingleDiff<int> XCells;
+	SingleDiff<int> YCells;
+
 	HunkVector<float> AirPressure;
 	HunkVector<float> AirVelocityX;
 	HunkVector<float> AirVelocityY;

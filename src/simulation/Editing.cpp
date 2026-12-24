@@ -14,26 +14,28 @@
 std::unique_ptr<Snapshot> Simulation::CreateSnapshot() const
 {
 	auto snap = std::make_unique<Snapshot>();
-	snap->AirPressure    .insert   (snap->AirPressure    .begin(), &pv  [0][0]      , &pv  [0][0] + NCELL);
-	snap->AirVelocityX   .insert   (snap->AirVelocityX   .begin(), &vx  [0][0]      , &vx  [0][0] + NCELL);
-	snap->AirVelocityY   .insert   (snap->AirVelocityY   .begin(), &vy  [0][0]      , &vy  [0][0] + NCELL);
-	snap->AmbientHeat    .insert   (snap->AmbientHeat    .begin(), &hv  [0][0]      , &hv  [0][0] + NCELL);
-	snap->BlockMap       .insert   (snap->BlockMap       .begin(), &bmap[0][0]      , &bmap[0][0] + NCELL);
-	snap->ElecMap        .insert   (snap->ElecMap        .begin(), &emap[0][0]      , &emap[0][0] + NCELL);
-	snap->BlockAir       .insert   (snap->BlockAir       .begin(), &air->bmap_blockair[0][0] , &air->bmap_blockair[0][0]  + NCELL);
-	snap->BlockAirH      .insert   (snap->BlockAirH      .begin(), &air->bmap_blockairh[0][0], &air->bmap_blockairh[0][0] + NCELL);
-	snap->FanVelocityX   .insert   (snap->FanVelocityX   .begin(), &fvx [0][0]      , &fvx [0][0] + NCELL);
-	snap->FanVelocityY   .insert   (snap->FanVelocityY   .begin(), &fvy [0][0]      , &fvy [0][0] + NCELL);
+	snap->XCells = xcells;
+	snap->YCells = ycells;
+	snap->AirPressure    .insert   (snap->AirPressure    .begin(), &pv  [0][0]      , &pv  [0][0] + MAX_NCELL);
+	snap->AirVelocityX   .insert   (snap->AirVelocityX   .begin(), &vx  [0][0]      , &vx  [0][0] + MAX_NCELL);
+	snap->AirVelocityY   .insert   (snap->AirVelocityY   .begin(), &vy  [0][0]      , &vy  [0][0] + MAX_NCELL);
+	snap->AmbientHeat    .insert   (snap->AmbientHeat    .begin(), &hv  [0][0]      , &hv  [0][0] + MAX_NCELL);
+	snap->BlockMap       .insert   (snap->BlockMap       .begin(), &bmap[0][0]      , &bmap[0][0] + MAX_NCELL);
+	snap->ElecMap        .insert   (snap->ElecMap        .begin(), &emap[0][0]      , &emap[0][0] + MAX_NCELL);
+	snap->BlockAir       .insert   (snap->BlockAir       .begin(), &air->bmap_blockair[0][0] , &air->bmap_blockair[0][0]  + MAX_NCELL);
+	snap->BlockAirH      .insert   (snap->BlockAirH      .begin(), &air->bmap_blockairh[0][0], &air->bmap_blockairh[0][0] + MAX_NCELL);
+	snap->FanVelocityX   .insert   (snap->FanVelocityX   .begin(), &fvx [0][0]      , &fvx [0][0] + MAX_NCELL);
+	snap->FanVelocityY   .insert   (snap->FanVelocityY   .begin(), &fvy [0][0]      , &fvy [0][0] + MAX_NCELL);
 	snap->Particles      .insert   (snap->Particles      .begin(), &parts  [0]      , &parts  [0] + parts.active);
 	snap->PortalParticles.insert   (snap->PortalParticles.begin(), &portalp[0][0][0], &portalp[0][0][0] + CHANNELS * 8 * 80);
 	snap->WirelessData   .insert   (snap->WirelessData   .begin(), &wireless[0][0]  , &wireless[0][0] + CHANNELS * 2);
 	snap->fighters       .insert   (snap->fighters       .begin(), &fighters[0]     , &fighters[0] + MAX_FIGHTERS);
 	snap->players        .push_back(player);
 	snap->players        .push_back(player2);
-	snap->GravMass  .insert(snap->GravMass  .begin(), &gravIn.mass[{ 0, 0 }]   , &gravIn.mass[{ 0, 0 }]    + NCELL);
-	snap->GravMask  .insert(snap->GravMask  .begin(), &gravIn.mask[{ 0, 0 }]   , &gravIn.mask[{ 0, 0 }]    + NCELL);
-	snap->GravForceX.insert(snap->GravForceX.begin(), &gravOut.forceX[{ 0, 0 }], &gravOut.forceX[{ 0, 0 }] + NCELL);
-	snap->GravForceY.insert(snap->GravForceY.begin(), &gravOut.forceY[{ 0, 0 }], &gravOut.forceY[{ 0, 0 }] + NCELL);
+	snap->GravMass  .insert(snap->GravMass  .begin(), &gravIn.mass[{ 0, 0 }]   , &gravIn.mass[{ 0, 0 }]    + MAX_NCELL);
+	snap->GravMask  .insert(snap->GravMask  .begin(), &gravIn.mask[{ 0, 0 }]   , &gravIn.mask[{ 0, 0 }]    + MAX_NCELL);
+	snap->GravForceX.insert(snap->GravForceX.begin(), &gravOut.forceX[{ 0, 0 }], &gravOut.forceX[{ 0, 0 }] + MAX_NCELL);
+	snap->GravForceY.insert(snap->GravForceY.begin(), &gravOut.forceY[{ 0, 0 }], &gravOut.forceY[{ 0, 0 }] + MAX_NCELL);
 	snap->fighcount = fighcount;
 	snap->signs = signs;
 	snap->FrameCount = frameCount;
@@ -43,6 +45,7 @@ std::unique_ptr<Snapshot> Simulation::CreateSnapshot() const
 
 void Simulation::Restore(const Snapshot &snap)
 {
+	SetWorldSize({ snap.XCells, snap.YCells });
 	std::fill(elementCount, elementCount + PT_NUM, 0);
 	elementRecount = true;
 	force_stacking_check = true;
@@ -81,13 +84,13 @@ void Simulation::Restore(const Snapshot &snap)
 	signs = snap.signs;
 	frameCount = snap.FrameCount;
 	rng.state(snap.RngState);
-	parts.active = NPART;
+	parts.active = parts.limit;
 	RecalcFreeParticles(false);
 }
 
 void Simulation::clear_area(int area_x, int area_y, int area_w, int area_h)
 {
-	auto intersection = RES.OriginRect() & RectSized(Vec2{ area_x, area_y }, Vec2{ area_w, area_h });
+	auto intersection = res.OriginRect() & RectSized(Vec2{ area_x, area_y }, Vec2{ area_w, area_h });
 	area_x = intersection.pos.X;
 	area_y = intersection.pos.Y;
 	area_w = intersection.size.X;
@@ -125,7 +128,7 @@ SimulationSample Simulation::GetSample(int x, int y)
 	sample.particle.type = 0;
 	sample.PositionX = x;
 	sample.PositionY = y;
-	if (x >= 0 && x < XRES && y >= 0 && y < YRES)
+	if (x >= 0 && x < xres && y >= 0 && y < yres)
 	{
 		if (photons[y][x])
 		{
@@ -186,7 +189,7 @@ int Simulation::CreateWalls(int x, int y, int rx, int ry, int wall, Brush const 
 	{
 		for (int wallY = y; wallY <= y+ry+ry; wallY++)
 		{
-			if (wallX >= 0 && wallX < XCELLS && wallY >= 0 && wallY < YCELLS)
+			if (wallX >= 0 && wallX < xcells && wallY >= 0 && wallY < ycells)
 			{
 				if (wall == WL_FAN)
 				{
@@ -201,7 +204,7 @@ int Simulation::CreateWalls(int x, int y, int rx, int ry, int wall, Brush const 
 					for (int tempY = wallY-1; tempY < wallY+2; tempY++)
 						for (int tempX = wallX-1; tempX < wallX+2; tempX++)
 						{
-							if (tempX >= 0 && tempX < XCELLS && tempY >= 0 && tempY < YCELLS && bmap[tempY][tempX] == WL_STREAM)
+							if (tempX >= 0 && tempX < xcells && tempY >= 0 && tempY < ycells && bmap[tempY][tempX] == WL_STREAM)
 								return 1;
 						}
 				}
@@ -326,7 +329,7 @@ int Simulation::FloodWalls(int x, int y, int wall, int bm)
 		}
 		x1--;
 	}
-	while (x2<XRES-CELL)
+	while (x2<xres-CELL)
 	{
 		if (bmap[y/CELL][(x2+1)/CELL]!=bm)
 		{
@@ -347,7 +350,7 @@ int Simulation::FloodWalls(int x, int y, int wall, int bm)
 			if (bmap[(y-dy)/CELL][x/CELL]==bm)
 				if (!FloodWalls(x, y-dy, wall, bm))
 					return 0;
-	if (y<YRES-CELL)
+	if (y<yres-CELL)
 		for (x=x1; x<=x2; x++)
 			if (bmap[(y+dy)/CELL][x/CELL]==bm)
 				if (!FloodWalls(x, y+dy, wall, bm))
@@ -357,7 +360,7 @@ int Simulation::FloodWalls(int x, int y, int wall, int bm)
 
 int Simulation::CreatePartFlags(int p, int x, int y, int c, int flags)
 {
-	if (x < 0 || y < 0 || x >= XRES || y >= YRES)
+	if (x < 0 || y < 0 || x >= xres || y >= yres)
 	{
 		return 0;
 	}
@@ -463,7 +466,7 @@ void Simulation::ApplyDecoration(int x, int y, int colR_, int colG_, int colB_, 
 	}
 	else if (mode == DECO_SMUDGE)
 	{
-		if (x >= CELL && x < XRES-CELL && y >= CELL && y < YRES-CELL)
+		if (x >= CELL && x < xres-CELL && y >= CELL && y < yres-CELL)
 		{
 			float tas = 0.0f, trs = 0.0f, tgs = 0.0f, tbs = 0.0f;
 
@@ -581,7 +584,7 @@ void Simulation::ApplyDecorationPoint(int positionX, int positionY, int colR, in
 	for (ui::Point off : cBrush)
 	{
 		ui::Point coords = ui::Point(positionX, positionY) + off;
-		if (coords.X >= 0 && coords.Y >= 0 && coords.X < XRES && coords.Y < YRES)
+		if (coords.X >= 0 && coords.Y >= 0 && coords.X < xres && coords.Y < yres)
 			ApplyDecoration(coords.X, coords.Y, colR, colG, colB, colA, mode);
 	}
 }
@@ -674,10 +677,10 @@ bool Simulation::ColorCompare(const RendererFrame &frame, int x, int y, int repl
 void Simulation::ApplyDecorationFill(const RendererFrame &frame, int x, int y, int colR, int colG, int colB, int colA, int replaceR, int replaceG, int replaceB)
 {
 	int x1, x2;
-	char *bitmap = (char*)malloc(XRES*YRES); //Bitmap for checking
+	char *bitmap = (char*)malloc(xres*yres); //Bitmap for checking
 	if (!bitmap)
 		return;
-	memset(bitmap, 0, XRES*YRES);
+	memset(bitmap, 0, xres*yres);
 
 	if (!ColorCompare(frame, x, y, replaceR, replaceG, replaceB)) {
 		free(bitmap);
@@ -697,16 +700,16 @@ void Simulation::ApplyDecorationFill(const RendererFrame &frame, int x, int y, i
 			// go left as far as possible
 			while (x1>0)
 			{
-				if (bitmap[(x1-1)+y*XRES] || !ColorCompare(frame, x1-1, y, replaceR, replaceG, replaceB))
+				if (bitmap[(x1-1)+y*xres] || !ColorCompare(frame, x1-1, y, replaceR, replaceG, replaceB))
 				{
 					break;
 				}
 				x1--;
 			}
 			// go right as far as possible
-			while (x2<XRES-1)
+			while (x2<xres-1)
 			{
-				if (bitmap[(x1+1)+y*XRES] || !ColorCompare(frame, x2+1, y, replaceR, replaceG, replaceB))
+				if (bitmap[(x1+1)+y*xres] || !ColorCompare(frame, x2+1, y, replaceR, replaceG, replaceB))
 				{
 					break;
 				}
@@ -716,17 +719,17 @@ void Simulation::ApplyDecorationFill(const RendererFrame &frame, int x, int y, i
 			for (x=x1; x<=x2; x++)
 			{
 				ApplyDecoration(x, y, colR, colG, colB, colA, DECO_DRAW);
-				bitmap[x+y*XRES] = 1;
+				bitmap[x+y*xres] = 1;
 			}
 
 			if (y >= 1)
 				for (x=x1; x<=x2; x++)
-					if (!bitmap[x+(y-1)*XRES] && ColorCompare(frame, x, y-1, replaceR, replaceG, replaceB))
+					if (!bitmap[x+(y-1)*xres] && ColorCompare(frame, x, y-1, replaceR, replaceG, replaceB))
 						cs.push(x, y-1);
 
-			if (y < YRES-1)
+			if (y < yres-1)
 				for (x=x1; x<=x2; x++)
-					if (!bitmap[x+(y+1)*XRES] && ColorCompare(frame, x, y+1, replaceR, replaceG, replaceB))
+					if (!bitmap[x+(y+1)*xres] && ColorCompare(frame, x, y+1, replaceR, replaceG, replaceB))
 						cs.push(x, y+1);
 		} while (cs.getSize() > 0);
 	}
@@ -768,7 +771,7 @@ int Simulation::CreateParts(int p, int positionX, int positionY, int c, Brush co
 	for (ui::Point off : cBrush)
 	{
 		ui::Point coords = ui::Point(positionX, positionY) + off;
-		if (coords.X >= 0 && coords.Y >= 0 && coords.X < XRES && coords.Y < YRES)
+		if (coords.X >= 0 && coords.Y >= 0 && coords.X < xres && coords.Y < yres)
 			CreatePartFlags(p, coords.X, coords.Y, c, flags);
 	}
 	return 0;
@@ -882,22 +885,22 @@ int Simulation::FloodParts(int x, int y, int fullc, int cm, int flags)
 {
 	int c = TYP(fullc);
 	int x1, x2, dy = (c<PT_NUM)?1:CELL;
-	int coord_stack_limit = XRES*YRES;
+	int coord_stack_limit = xres*yres;
 	unsigned short (*coord_stack)[2];
 	int coord_stack_size = 0;
 	int created_something = 0;
 
 	// Bitmap for checking where we've already looked
-	auto bitmapPtr = std::unique_ptr<char[]>(new char[XRES * YRES]);
+	auto bitmapPtr = std::unique_ptr<char[]>(new char[xres * yres]);
 	char *bitmap = bitmapPtr.get();
-	std::fill(&bitmap[0], &bitmap[0] + XRES * YRES, 0);
+	std::fill(&bitmap[0], &bitmap[0] + xres * yres, 0);
 
 	if (cm==-1)
 	{
 		//if initial flood point is out of bounds, do nothing
-		if (c != 0 && (x < CELL || x >= XRES-CELL || y < CELL || y >= YRES-CELL || c == PT_SPRK))
+		if (c != 0 && (x < CELL || x >= xres-CELL || y < CELL || y >= yres-CELL || c == PT_SPRK))
 			return 1;
-		else if (x < 0 || x >= XRES || y < 0 || y >= YRES)
+		else if (x < 0 || x >= xres || y < 0 || y >= yres)
 			return 1;
 		
 		if (c == 0)
@@ -941,16 +944,16 @@ int Simulation::FloodParts(int x, int y, int fullc, int cm, int flags)
 		// go left as far as possible
 		while (c?x1>CELL:x1>0)
 		{
-			if (bitmap[(y * XRES) + x1 - 1] || !FloodFillPmapCheck(x1-1, y, cm) || (c != 0 && IsWallBlocking(x1-1, y, c)))
+			if (bitmap[(y * xres) + x1 - 1] || !FloodFillPmapCheck(x1-1, y, cm) || (c != 0 && IsWallBlocking(x1-1, y, c)))
 			{
 				break;
 			}
 			x1--;
 		}
 		// go right as far as possible
-		while (c?x2<XRES-CELL-1:x2<XRES-1)
+		while (c?x2<xres-CELL-1:x2<xres-1)
 		{
-			if (bitmap[(y * XRES) + x2 + 1] || !FloodFillPmapCheck(x2+1, y, cm) || (c != 0 && IsWallBlocking(x2+1, y, c)))
+			if (bitmap[(y * xres) + x2 + 1] || !FloodFillPmapCheck(x2+1, y, cm) || (c != 0 && IsWallBlocking(x2+1, y, c)))
 			{
 				break;
 			}
@@ -977,12 +980,12 @@ int Simulation::FloodParts(int x, int y, int fullc, int cm, int flags)
 			}
 			else if (CreateParts(-2, x, y, 0, 0, fullc, flags))
 				created_something = 1;
-			bitmap[(y * XRES) + x] = 1;
+			bitmap[(y * xres) + x] = 1;
 		}
 
 		if (c?y>=CELL+dy:y>=dy)
 			for (x=x1; x<=x2; x++)
-				if (!bitmap[((y - dy) * XRES) + x] && FloodFillPmapCheck(x, y-dy, cm) && (c == 0 || !IsWallBlocking(x, y-dy, c)))
+				if (!bitmap[((y - dy) * xres) + x] && FloodFillPmapCheck(x, y-dy, cm) && (c == 0 || !IsWallBlocking(x, y-dy, c)))
 				{
 					coord_stack[coord_stack_size][0] = x;
 					coord_stack[coord_stack_size][1] = y-dy;
@@ -994,9 +997,9 @@ int Simulation::FloodParts(int x, int y, int fullc, int cm, int flags)
 					}
 				}
 
-		if (c?y<YRES-CELL-dy:y<YRES-dy)
+		if (c?y<yres-CELL-dy:y<yres-dy)
 			for (x=x1; x<=x2; x++)
-				if (!bitmap[((y + dy) * XRES) + x] && FloodFillPmapCheck(x, y+dy, cm) && (c == 0 || !IsWallBlocking(x, y+dy, c)))
+				if (!bitmap[((y + dy) * xres) + x] && FloodFillPmapCheck(x, y+dy, cm) && (c == 0 || !IsWallBlocking(x, y+dy, c)))
 				{
 					coord_stack[coord_stack_size][0] = x;
 					coord_stack[coord_stack_size][1] = y+dy;

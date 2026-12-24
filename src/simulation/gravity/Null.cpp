@@ -4,7 +4,7 @@ void Gravity::Exchange(GravityOutput &gravOut, GravityInput &gravIn, bool forceR
 {
 }
 
-GravityPtr Gravity::Create()
+GravityPtr Gravity::Create(Vec2<int> cells)
 {
 	return GravityPtr(new Gravity());
 }

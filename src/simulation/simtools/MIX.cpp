@@ -36,7 +36,7 @@ static int perform(SimTool *tool, Simulation * sim, Particle * cpart, int x, int
 	int newX = x + (sim->rng() % distance) - (distance/2);
 	int newY = y + (sim->rng() % distance) - (distance/2);
 
-	if(newX < 0 || newY < 0 || newX >= XRES || newY >= YRES)
+	if(newX < 0 || newY < 0 || newX >= sim->xres || newY >= sim->yres)
 		return 0;
 
 	int thatPart = sim->pmap[newY][newX];

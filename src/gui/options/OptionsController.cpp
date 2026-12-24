@@ -87,6 +87,11 @@ void OptionsController::SetConvectionMode(int convMode)
 	model->SetConvectionMode(convMode);
 }
 
+void OptionsController::SetLargeWorld(bool largeWorld)
+{
+	model->SetLargeWorld(largeWorld);
+}
+
 void OptionsController::SetEdgeMode(int edgeMode)
 {
 	model->SetEdgeMode(edgeMode);

@@ -6,6 +6,7 @@
 #include "prefs/GlobalPrefs.h"
 #include "common/clipboard/Clipboard.h"
 #include "gui/interface/Engine.h"
+#include "gui/game/GameController.h"
 #include "gui/game/GameModel.h"
 #include "gui/game/GameView.h"
 #include "client/Client.h"
@@ -72,6 +73,18 @@ int OptionsModel::GetAirMode()
 void OptionsModel::SetAirMode(int airMode)
 {
 	sim->air->airMode = airMode;
+	notifySettingsChanged();
+}
+
+bool OptionsModel::GetLargeWorld()
+{
+	return gModel->GetSimulation()->cells != CELLS;
+}
+
+void OptionsModel::SetLargeWorld(bool largeWorld)
+{
+	GlobalPrefs::Ref().Set("Simulation.LargeWorld", largeWorld);
+	GameController::Ref().SetWorldSize(largeWorld ? MAXCELLS : CELLS);
 	notifySettingsChanged();
 }
 

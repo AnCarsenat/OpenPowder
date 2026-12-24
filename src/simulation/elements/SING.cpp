@@ -71,7 +71,7 @@ static int update(UPDATE_FUNC_ARGS)
 			for (auto ry = -1; ry <= 1; ry++)
 			{
 				auto cry = (y/CELL)+ry;
-				if (cry >= 0 && crx >= 0 && crx < XCELLS && cry < YCELLS) {
+				if (cry >= 0 && crx >= 0 && crx < sim->xcells && cry < sim->ycells) {
 					sim->pv[cry][crx] = restrict_flt(sim->pv[cry][crx] + (float)parts[i].tmp, MIN_PRESSURE, MAX_PRESSURE);
 				}
 			}

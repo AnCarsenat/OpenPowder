@@ -49,6 +49,7 @@ int main(int argc, char *argv[])
 
 	if (gameSave)
 	{
+		sim->SetWorldSize(gameSave->WorldSize());
 		sim->Load(gameSave.get(), true, { 0, 0 });
 
 		//Render save
@@ -69,6 +70,6 @@ int main(int argc, char *argv[])
 	}
 
 	auto &video = ren->GetVideo();
-	if (auto data = VideoBuffer(video.data(), RES, video.Size().X).ToPNG())
+	if (auto data = VideoBuffer(video.data(), sim->res, video.Size().X).ToPNG())
 		Platform::WriteFile(*data, outputFilename);
 }

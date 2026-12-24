@@ -196,11 +196,8 @@ void RenderView::OnDraw()
 	ren->ApplySettings(*rendererSettings);
 	view->RenderSimulation(*sim, true);
 	view->AfterSimDraw(*sim);
-	for (auto y = 0; y < YRES; ++y)
-	{
-		auto &video = ren->GetVideo();
-		std::copy_n(video.data() + video.Size().X * y, video.Size().X, g->Data() + g->Size().X * y);
-	}
+	auto &video = ren->GetVideo();
+	view->DrawWorld(g, video.data(), video.Size().X);
 	g->DrawLine({ 0, YRES }, { XRES-1, YRES }, 0xC8C8C8_rgb);
 	g->DrawLine({ line1, YRES }, { line1, WINDOWH }, 0xC8C8C8_rgb);
 	g->DrawLine({ line2, YRES }, { line2, WINDOWH }, 0xC8C8C8_rgb);

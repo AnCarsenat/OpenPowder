@@ -63,13 +63,13 @@ constexpr int PPIP_TMPFLAG_TRIGGER_REVERSE = 0x04000000;
 
 void Element_PPIP_flood_trigger(Simulation * sim, int x, int y, int sparkedBy)
 {
-	int coord_stack_limit = XRES*YRES;
+	int coord_stack_limit = sim->xres*sim->yres;
 	unsigned short (*coord_stack)[2];
 	int coord_stack_size = 0;
 	int x1, x2;
 
 	Particle * parts = sim->parts;
-	int (*pmap)[XRES] = sim->pmap;
+	int (*pmap)[MAX_XRES] = sim->pmap;
 	int t = TYP(pmap[y][x]);
 	if (t != PT_PIPE && t != PT_PPIP)
 		return;
@@ -106,7 +106,7 @@ void Element_PPIP_flood_trigger(Simulation * sim, int x, int y, int sparkedBy)
 			x1--;
 		}
 		// go right as far as possible
-		while (x2<XRES-CELL)
+		while (x2<sim->xres-CELL)
 		{
 			if (TYP(pmap[y][x2+1]) != t)
 			{
@@ -124,7 +124,7 @@ void Element_PPIP_flood_trigger(Simulation * sim, int x, int y, int sparkedBy)
 
 		// add adjacent pixels to stack
 		// +-1 to x limits to include diagonally adjacent pixels
-		// Don't need to check x bounds here, because already limited to [CELL, XRES-CELL]
+		// Don't need to check x bounds here, because already limited to [CELL, sim->xres-CELL]
 		if (y>=CELL+1)
 			for (x=x1-1; x<=x2+1; x++)
 			if (TYP(pmap[y-1][x]) == t && !(parts[ID(pmap[y-1][x])].tmp & prop))
@@ -138,7 +138,7 @@ void Element_PPIP_flood_trigger(Simulation * sim, int x, int y, int sparkedBy)
 					return;
 				}
 			}
-		if (y<YRES-CELL-1)
+		if (y<sim->yres-CELL-1)
 			for (x=x1-1; x<=x2+1; x++)
 				if (TYP(pmap[y+1][x]) == t && !(parts[ID(pmap[y+1][x])].tmp & prop))
 				{
