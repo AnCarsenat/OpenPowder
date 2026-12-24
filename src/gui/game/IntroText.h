@@ -2,9 +2,8 @@
 #include "Config.h"
 #include "SimulationConfig.h"
 #include "common/String.h"
-#include "gui/interface/KeyboardLayout.h"
+#include "KeyBindings.h"
 #include <cstring>
-#include <SDL.h>
 
 inline ByteString VersionInfo()
 {
@@ -44,34 +43,34 @@ inline ByteString VersionInfo()
 
 inline ByteString IntroText()
 {
-	auto key = [](int shortcutScan) {
-		return ui::ShortcutKeyName(shortcutScan).ToUtf8();
+	auto key = [](KeyAction action) {
+		return KeyBindings::Ref().Name(action).ToUtf8();
 	};
 	ByteStringBuilder sb;
 	sb << "\bl\bU" << APPNAME << "\bU - Version " << DISPLAY_VERSION[0] << "." << DISPLAY_VERSION[1] << " - https://powdertoy.co.uk, irc.libera.chat #powder, https://tpt.io/discord\n"
 	      "\n"
 	      "\n"
-	      "\bgPress \bo'F1'\bg to show or hide this text.\n"
+	      "\bgPress \bo'" << key(keyActionHelp) << "'\bg to show or hide this text.\n"
 	      "\n"
 	      "\bgTo choose a material, hover over one of the icons on the right, it will show a selection of elements in that group.\n"
 	      "Pick your material from the menu using \bomouse left/right\bg buttons.\n"
 	      "Draw freeform lines by dragging your mouse left/right button across the drawing area.\n"
 	      "\n"
-	      "Use the \bomouse scroll wheel\bg, or \bo'" << key(SDL_SCANCODE_LEFTBRACKET) << "'\bg and \bo'" << key(SDL_SCANCODE_RIGHTBRACKET) << "'\bg, to change the tool size for particles. Press \boTab\bg to change the brush shape.\n"
+	      "Use the \bomouse scroll wheel\bg, or \bo'" << key(keyActionBrushShrink) << "'\bg and \bo'" << key(keyActionBrushGrow) << "'\bg, to change the tool size for particles. Press \bo" << key(keyActionBrushShape) << "\bg to change the brush shape.\n"
 	      "\boMiddle click\bg or \boAlt+click\bg to \"sample\" the particles.\n"
-	      "\boCtrl+" << key(SDL_SCANCODE_C) << "/" << key(SDL_SCANCODE_X) << "/" << key(SDL_SCANCODE_V) << "\bg are copy, cut and paste respectively.\n"
-	      "When pasting, use \bo'" << key(SDL_SCANCODE_R) << "'\bg to rotate, \boShift+" << key(SDL_SCANCODE_R) << "\bg and \boShift+Ctrl+" << key(SDL_SCANCODE_R) << "\bg to mirror vertically or horizontally.\n"
+	      "\bo" << key(keyActionCopy) << "\bg, \bo" << key(keyActionCut) << "\bg and \bo" << key(keyActionPaste) << "\bg are copy, cut and paste respectively.\n"
+	      "When pasting, use \bo'" << key(keyActionPasteRotate) << "'\bg to rotate, \bo" << key(keyActionPasteMirrorHorizontal) << "\bg and \bo" << key(keyActionPasteMirrorVertical) << "\bg to mirror horizontally or vertically.\n"
 	      "\boShift+drag\bg will create straight lines of particles. \boShift+Alt+drag\bg for horizontal, vertical and diagonal lines.\n"
 	      "\boCtrl+drag\bg will result in filled rectangles. \boCtrl+Alt+drag\bg for filled squares. \boCtrl+Shift+click\bg will flood-fill a closed area.\n"
 	      "\n"
-	      "\boSpacebar\bg can be used to pause physics. Use \bo'" << key(SDL_SCANCODE_F) << "'\bg to step ahead by one frame, \bo'F5'\bg to reload simulation.\n"
-	      "\boCtrl+" << key(SDL_SCANCODE_Z) << "\bg will act as undo, \boCtrl+" << key(SDL_SCANCODE_Y) << "\bg or \boCtrl+Shift+" << key(SDL_SCANCODE_Z) << "\bg as redo.\n"
-	      "Use \bo'" << key(SDL_SCANCODE_S) << "'\bg to save parts of the window as 'stamps'. \bo'" << key(SDL_SCANCODE_L) << "'\bg loads the most recent stamp, \bo'" << key(SDL_SCANCODE_K) << "'\bg shows a library of stamps you saved.\n"
+	      "\bo" << key(keyActionPause) << "\bg can be used to pause physics. Use \bo'" << key(keyActionFrameStep) << "'\bg to step ahead by one frame, \bo'" << key(keyActionReloadSimulation) << "'\bg to reload simulation.\n"
+	      "\bo" << key(keyActionUndo) << "\bg will act as undo, \bo" << key(keyActionRedo) << "\bg as redo.\n"
+	      "Use \bo'" << key(keyActionStampSelection) << "'\bg to save parts of the window as 'stamps'. \bo'" << key(keyActionLastStamp) << "'\bg loads the most recent stamp, \bo'" << key(keyActionStampLibrary) << "'\bg shows a library of stamps you saved.\n"
 	      "\n"
 	      "Use \bo0-9\bg to select a view mode.\n"
-	      "Use \bo'" << key(SDL_SCANCODE_H) << "'\bg to toggle the HUD. Use \bo'" << key(SDL_SCANCODE_D) << "'\bg to toggle debug mode in the HUD.\n"
-	      "Use \bo'" << key(SDL_SCANCODE_Z) << "'\bg for a zoom tool. Click to make the drawable zoom window stay around. Use the wheel to change the zoom strength.\n"
-	      "Use \boCtrl+" << key(SDL_SCANCODE_F) << "\bg to highlight a selected element on the screen.\n"
+	      "Use \bo'" << key(keyActionHud) << "'\bg to toggle the HUD. Use \bo'" << key(keyActionDebugHud) << "'\bg to toggle debug mode in the HUD.\n"
+	      "Use \bo'" << key(keyActionZoomWindow) << "'\bg for a zoom tool. Click to make the drawable zoom window stay around. Use the wheel to change the zoom strength.\n"
+	      "Use \bo" << key(keyActionFindElement) << "\bg to highlight a selected element on the screen.\n"
 	      "\n";
 	if constexpr (BETA)
 	{

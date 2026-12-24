@@ -1,5 +1,6 @@
 #include "OptionsView.h"
 #include "Format.h"
+#include "KeyBindingsView.h"
 #include "OptionsController.h"
 #include "OptionsModel.h"
 #include "common/clipboard/Clipboard.h"
@@ -407,6 +408,10 @@ OptionsView::OptionsView() : ui::Window(ui::Point(-1, -1), ui::Point(320, 340))
 	shortcutsFollowLayout = addCheckbox(0, "Shortcuts follow keyboard layout", "Use the letters printed on the keys rather than their QWERTY positions", [this] {
 		c->SetShortcutsFollowLayout(shortcutsFollowLayout->GetChecked());
 	});
+	addButtonWithLabel("Key bindings", " - Choose which keys do what", [] {
+		new KeyBindingsView();
+	});
+	currentY += 4;
 	graveExitsConsole = addCheckbox(0, "Key under Esc exits console", "Disable if that key is 0 on your keyboard", [this] {
 		c->SetGraveExitsConsole(graveExitsConsole->GetChecked());
 	});
