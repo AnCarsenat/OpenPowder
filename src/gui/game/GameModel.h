@@ -1,4 +1,5 @@
 #pragma once
+#include "Camera.h"
 #include "gui/interface/Colour.h"
 #include "client/User.h"
 #include "gui/interface/Point.h"
@@ -118,6 +119,7 @@ private:
 	String infoTip;
 	String toolTip;
 	//bool zoomEnabled;
+	Camera camera;
 	void notifyRendererChanged();
 	void notifySimulationChanged();
 	void notifyPausedChanged();
@@ -292,7 +294,12 @@ public:
 	void SetZoomPosition(ui::Point position);
 	ui::Point GetZoomPosition();
 	bool MouseInZoom(ui::Point position);
+	// From window coordinates to simulation coordinates, taking both the zoom window and the camera into account.
 	ui::Point AdjustZoomCoords(ui::Point position);
+	Camera &GetCamera()
+	{
+		return camera;
+	}
 	void SetZoomWindowPosition(ui::Point position);
 	ui::Point GetZoomWindowPosition();
 	void SetClipboard(std::unique_ptr<GameSave> save);

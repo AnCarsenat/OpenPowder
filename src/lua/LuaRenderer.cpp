@@ -233,6 +233,25 @@ static int zoomScope(lua_State *L)
 	return 0;
 }
 
+static int camera(lua_State *L)
+{
+	auto *lsi = GetLSI();
+	lsi->AssertInterfaceEvent();
+	if (lua_gettop(L))
+	{
+		auto scale = luaL_checknumber(L, 1);
+		if (!(scale > 0))
+			return luaL_error(L, "Scale must be greater than 0");
+		lsi->gameController->SetCamera(scale, { luaL_optnumber(L, 2, 0), luaL_optnumber(L, 3, 0) });
+		return 0;
+	}
+	auto &camera = lsi->gameController->GetCamera();
+	lua_pushnumber(L, camera.GetScale());
+	lua_pushnumber(L, camera.GetOrigin().X);
+	lua_pushnumber(L, camera.GetOrigin().Y);
+	return 3;
+}
+
 static int separateThread(lua_State *L)
 {
 	auto *lsi = GetLSI();
@@ -330,6 +349,7 @@ void LuaRenderer::Open(lua_State *L)
 		LFUNC(hud),
 		LFUNC(showBrush),
 		LFUNC(depth3d),
+		LFUNC(camera),
 		LFUNC(zoomEnabled),
 		LFUNC(zoomWindow),
 		LFUNC(zoomScope),

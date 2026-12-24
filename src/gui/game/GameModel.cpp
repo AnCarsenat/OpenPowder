@@ -1006,15 +1006,15 @@ bool GameModel::MouseInZoom(ui::Point position)
 ui::Point GameModel::AdjustZoomCoords(ui::Point position)
 {
 	if (!GetZoomEnabled())
-		return position;
+		return camera.WindowToWorld(position);
 
 	int zoomFactor = GetZoomFactor();
 	ui::Point zoomWindowPosition = GetZoomWindowPosition();
 	ui::Point zoomWindowSize = ui::Point(GetZoomSize()*zoomFactor, GetZoomSize()*zoomFactor);
 
 	if (position.X >= zoomWindowPosition.X && position.Y >= zoomWindowPosition.Y && position.X < zoomWindowPosition.X+zoomWindowSize.X && position.Y < zoomWindowPosition.Y+zoomWindowSize.Y)
-		return ((position-zoomWindowPosition)/GetZoomFactor())+GetZoomPosition();
-	return position;
+		return camera.WindowToWorld(((position-zoomWindowPosition)/GetZoomFactor())+GetZoomPosition());
+	return camera.WindowToWorld(position);
 }
 
 void GameModel::SetZoomWindowPosition(ui::Point position)

@@ -51,6 +51,13 @@ enum KeyAction
 	keyActionInvertAir,
 	keyActionResetSpark,
 
+	keyActionZoomIn,
+	keyActionZoomOut,
+	keyActionZoomReset,
+	keyActionViewLeft,
+	keyActionViewRight,
+	keyActionViewUp,
+	keyActionViewDown,
 	keyActionZoomWindow,
 	keyActionHud,
 	keyActionDebugHud,

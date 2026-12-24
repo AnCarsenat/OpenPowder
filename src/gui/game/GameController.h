@@ -28,6 +28,7 @@ class FrameTime;
 class DebugInfo;
 class SaveFile;
 class Notification;
+class Camera;
 class GameModel;
 class GameView;
 class Snapshot;
@@ -181,6 +182,10 @@ public:
 	void TransformPlaceSave(Mat2<int> transform, Vec2<int> nudge);
 	bool MouseInZoom(ui::Point position);
 	ui::Point PointTranslate(ui::Point point);
+	const Camera &GetCamera() const;
+	void ZoomCamera(int steps, ui::Point anchor);
+	void PanCamera(ui::Point offset);
+	void SetCamera(double scale, Vec2<double> origin);
 	ui::Point NormaliseBlockCoord(ui::Point point);
 	String ElementResolve(int type, int ctype);
 	String BasicParticleInfo(Particle const &sample_part);

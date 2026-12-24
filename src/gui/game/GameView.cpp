@@ -1,6 +1,7 @@
 #include "GameView.h"
 
 #include "Brush.h"
+#include "Camera.h"
 #include "tool/DecorationTool.h"
 #include "tool/PropertyTool.h"
 #include "Favorite.h"
@@ -217,6 +218,7 @@ GameView::GameView():
 	mousePosition(0, 0)
 {
 	contributesToFps = true;
+	worldGraphics = std::make_unique<Graphics>();
 
 	int currentX = 1;
 	//Set up UI
@@ -1106,6 +1108,11 @@ void GameView::updateToolButtonScroll()
 
 void GameView::OnMouseMove(int x, int y, int dx, int dy)
 {
+	if (panning)
+	{
+		c->PanCamera(panPoint - ui::Point(x, y));
+		panPoint = ui::Point(x, y);
+	}
 	bool newMouseInZoom = c->MouseInZoom(ui::Point(x, y));
 	mousePosition = c->PointTranslate(ui::Point(x, y));
 	currentMouse = ui::Point(x, y);
@@ -1156,7 +1163,18 @@ void GameView::OnMouseDown(int x, int y, unsigned button)
 {
 	currentMouse = ui::Point(x, y);
 	if (altBehaviour && !shiftBehaviour && !ctrlBehaviour)
+	{
+		if (button == SDL_BUTTON_RIGHT)
+		{
+			if (!isMouseDown && RES.OriginRect().Contains(currentMouse))
+			{
+				panning = true;
+				panPoint = currentMouse;
+			}
+			return;
+		}
 		button = SDL_BUTTON_MIDDLE;
+	}
 	if  (!(zoomEnabled && !zoomCursorFixed))
 	{
 		if (selectMode != SelectNone)
@@ -1222,6 +1240,14 @@ Vec2<int> GameView::PlaceSavePos() const
 void GameView::OnMouseUp(int x, int y, unsigned button)
 {
 	currentMouse = ui::Point(x, y);
+	if (panning)
+	{
+		if (button == SDL_BUTTON_RIGHT)
+		{
+			panning = false;
+		}
+		return;
+	}
 	if (zoomEnabled && !zoomCursorFixed)
 	{
 		zoomCursorFixed = true;
@@ -1266,20 +1292,20 @@ void GameView::OnMouseUp(int x, int y, unsigned button)
 			drawPoint2 = finalDrawPoint2;
 			if (drawSnap && drawMode == DrawLine)
 			{
-				finalDrawPoint2 = lineSnapCoords(c->PointTranslate(drawPoint1), drawPoint2);
+				finalDrawPoint2 = lineSnapCoords(drawPoint1, drawPoint2);
 			}
 			if (drawSnap && drawMode == DrawRect)
 			{
-				finalDrawPoint2 = rectSnapCoords(c->PointTranslate(drawPoint1), drawPoint2);
+				finalDrawPoint2 = rectSnapCoords(drawPoint1, drawPoint2);
 			}
 
 			if (drawMode == DrawRect)
 			{
-				c->DrawRect(toolIndex, c->PointTranslate(drawPoint1), finalDrawPoint2);
+				c->DrawRect(toolIndex, drawPoint1, finalDrawPoint2);
 			}
 			if (drawMode == DrawLine)
 			{
-				c->DrawLine(toolIndex, c->PointTranslate(drawPoint1), finalDrawPoint2);
+				c->DrawLine(toolIndex, drawPoint1, finalDrawPoint2);
 			}
 		}
 		else if (drawMode == DrawPoints)
@@ -1336,6 +1362,11 @@ void GameView::OnMouseWheel(int x, int y, int d)
 {
 	if (!d)
 		return;
+	if (altBehaviour && !shiftBehaviour && !ctrlBehaviour)
+	{
+		c->ZoomCamera(d > 0 ? 1 : -1, ui::Point(x, y).Clamp(RES.OriginRect()));
+		return;
+	}
 	if (selectMode != SelectNone)
 	{
 		return;
@@ -1392,9 +1423,10 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 		}
 	}
 
-	if (repeat)
-		return;
 	if (c->ReservedForPlayer(key, scan, ctrl))
+		return;
+	auto gameAction = keyBindings.Find(keyContextGame, key, scan, shift, ctrl, alt);
+	if (repeat && !(gameAction && *gameAction >= keyActionZoomIn && *gameAction <= keyActionViewDown))
 		return;
 	if (key == SDLK_AC_BACK)
 	{
@@ -1404,9 +1436,9 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 		}
 		return;
 	}
-	if (auto action = keyBindings.Find(keyContextGame, key, scan, shift, ctrl, alt))
+	if (gameAction)
 	{
-		DoKeyAction(*action, scan);
+		DoKeyAction(*gameAction, scan);
 		return;
 	}
 
@@ -1435,8 +1467,30 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 
 void GameView::DoKeyAction(KeyAction action, int scan)
 {
+	constexpr auto viewStep = 48;
 	switch (action)
 	{
+	case keyActionZoomIn:
+		c->ZoomCamera(1, currentMouse.Clamp(RES.OriginRect()));
+		break;
+	case keyActionZoomOut:
+		c->ZoomCamera(-1, currentMouse.Clamp(RES.OriginRect()));
+		break;
+	case keyActionZoomReset:
+		c->SetCamera(1.0, { 0.0, 0.0 });
+		break;
+	case keyActionViewLeft:
+		c->PanCamera({ -viewStep, 0 });
+		break;
+	case keyActionViewRight:
+		c->PanCamera({ viewStep, 0 });
+		break;
+	case keyActionViewUp:
+		c->PanCamera({ 0, -viewStep });
+		break;
+	case keyActionViewDown:
+		c->PanCamera({ 0, viewStep });
+		break;
 	case keyActionConsole:
 		c->ShowConsole();
 		break;
@@ -1630,6 +1684,50 @@ void GameView::DoKeyAction(KeyAction action, int scan)
 	}
 }
 
+void GameView::CameraChanged()
+{
+	// The mouse now points to something else even though it has not moved.
+	mousePosition = c->PointTranslate(currentMouse);
+	if (selectMode == PlaceSave)
+	{
+		selectPoint1 = mousePosition;
+	}
+	if (selectMode != SelectNone && selectPoint1.X != -1)
+	{
+		selectPoint2 = mousePosition;
+	}
+	if (isMouseDown && selectMode == SelectNone && drawMode == DrawPoints)
+	{
+		// Don't draw a line across everything the view has moved over.
+		lastPoint = currentPoint = mousePosition;
+	}
+}
+
+void GameView::DrawWorld(Graphics *g) const
+{
+	auto &camera = c->GetCamera();
+	if (camera.IsIdentity())
+	{
+		std::copy_n(worldGraphics->Data(), WINDOWW * YRES, g->Data());
+		return;
+	}
+	std::array<int, XRES> worldX;
+	for (int x = 0; x < XRES; ++x)
+	{
+		worldX[x] = camera.WindowToWorld({ x, 0 }).X;
+	}
+	for (int y = 0; y < YRES; ++y)
+	{
+		auto *from = worldGraphics->Data() + camera.WindowToWorld({ 0, y }).Y * worldGraphics->Size().X;
+		auto *to = g->Data() + y * WINDOWW;
+		for (int x = 0; x < XRES; ++x)
+		{
+			to[x] = from[worldX[x]];
+		}
+		std::fill(to + XRES, to + WINDOWW, 0);
+	}
+}
+
 void GameView::AdjustToolSize(int delta, bool logarithmic)
 {
 	if (zoomEnabled && !zoomCursorFixed)
@@ -1669,6 +1767,7 @@ void GameView::OnBlur()
 	disableCtrlBehaviour();
 	disableShiftBehaviour();
 	isMouseDown = false;
+	panning = false;
 	drawMode = DrawPoints;
 	c->Blur();
 }
@@ -1738,10 +1837,10 @@ void GameView::OnTick()
 		}
 		else if (drawMode == DrawLine)
 		{
-			ui::Point drawPoint2 = currentMouse;
+			ui::Point drawPoint2 = c->PointTranslate(currentMouse);
 			if (altBehaviour)
-				drawPoint2 = lineSnapCoords(c->PointTranslate(drawPoint1), currentMouse);
-			c->ToolDrag(toolIndex, c->PointTranslate(drawPoint1), c->PointTranslate(drawPoint2));
+				drawPoint2 = lineSnapCoords(drawPoint1, drawPoint2);
+			c->ToolDrag(toolIndex, drawPoint1, drawPoint2);
 		}
 	}
 
@@ -2172,7 +2271,10 @@ void GameView::OnDraw()
 		}
 	}
 
-	std::copy_n(rendererFrame->data(), rendererFrame->Size().X * rendererFrame->Size().Y, g->Data());
+	std::copy_n(rendererFrame->data(), rendererFrame->Size().X * rendererFrame->Size().Y, worldGraphics->Data());
+	// Everything that has a position in the simulation is drawn into worldGraphics, then the camera
+	// decides which part of it is shown.
+	auto *world = worldGraphics.get();
 
 	if (showBrush && selectMode == SelectNone && (!zoomEnabled || zoomCursorFixed) && activeBrush && (isMouseDown || (currentMouse.X >= 0 && currentMouse.X < XRES && currentMouse.Y >= 0 && currentMouse.Y < YRES)))
 	{
@@ -2189,7 +2291,7 @@ void GameView::OnDraw()
 		{
 			if (drawSnap)
 			{
-				finalCurrentMouse = rectSnapCoords(c->PointTranslate(initialDrawPoint), finalCurrentMouse);
+				finalCurrentMouse = rectSnapCoords(initialDrawPoint, finalCurrentMouse);
 			}
 			if (wallBrush)
 			{
@@ -2203,20 +2305,20 @@ void GameView::OnDraw()
 				else
 					initialDrawPoint.Y += CELL-1;
 			}
-			activeBrush->RenderRect(g, c->PointTranslate(initialDrawPoint), finalCurrentMouse);
+			activeBrush->RenderRect(world, initialDrawPoint, finalCurrentMouse);
 		}
 		else if (drawMode == DrawLine && isMouseDown)
 		{
 			if (drawSnap)
 			{
-				finalCurrentMouse = lineSnapCoords(c->PointTranslate(initialDrawPoint), finalCurrentMouse);
+				finalCurrentMouse = lineSnapCoords(initialDrawPoint, finalCurrentMouse);
 			}
-			activeBrush->RenderLine(g, c->PointTranslate(initialDrawPoint), finalCurrentMouse);
+			activeBrush->RenderLine(world, initialDrawPoint, finalCurrentMouse);
 		}
 		else if (drawMode == DrawFill)// || altBehaviour)
 		{
 			if (!decoBrush)
-				activeBrush->RenderFill(g, finalCurrentMouse);
+				activeBrush->RenderFill(world, finalCurrentMouse);
 		}
 		if (drawMode == DrawPoints || drawMode==DrawLine || (drawMode == DrawRect && !isMouseDown))
 		{
@@ -2225,14 +2327,14 @@ void GameView::OnDraw()
 				ui::Point finalBrushRadius = c->NormaliseBlockCoord(activeBrush->GetRadius());
 				auto topLeft     = finalCurrentMouse - finalBrushRadius;
 				auto bottomRight = finalCurrentMouse + finalBrushRadius + Vec2{ CELL - 1, CELL - 1 };
-				g->XorLine({     topLeft.X,     topLeft.Y     }, { bottomRight.X,     topLeft.Y     });
-				g->XorLine({     topLeft.X, bottomRight.Y     }, { bottomRight.X, bottomRight.Y     });
-				g->XorLine({     topLeft.X,     topLeft.Y + 1 }, {     topLeft.X, bottomRight.Y - 1 }); // offset by 1 so the corners don't get xor'd twice
-				g->XorLine({ bottomRight.X,     topLeft.Y + 1 }, { bottomRight.X, bottomRight.Y - 1 }); // offset by 1 so the corners don't get xor'd twice
+				world->XorLine({     topLeft.X,     topLeft.Y     }, { bottomRight.X,     topLeft.Y     });
+				world->XorLine({     topLeft.X, bottomRight.Y     }, { bottomRight.X, bottomRight.Y     });
+				world->XorLine({     topLeft.X,     topLeft.Y + 1 }, {     topLeft.X, bottomRight.Y - 1 }); // offset by 1 so the corners don't get xor'd twice
+				world->XorLine({ bottomRight.X,     topLeft.Y + 1 }, { bottomRight.X, bottomRight.Y - 1 }); // offset by 1 so the corners don't get xor'd twice
 			}
 			else
 			{
-				activeBrush->RenderPoint(g, finalCurrentMouse);
+				activeBrush->RenderPoint(world, finalCurrentMouse);
 			}
 		}
 	}
@@ -2244,15 +2346,15 @@ void GameView::OnDraw()
 			if(placeSaveThumb && selectPoint2.X!=-1)
 			{
 				auto rect = RectSized(PlaceSavePos() * CELL, placeSaveThumb->Size());
-				g->BlendImage(placeSaveThumb->Data(), 0x80, rect);
-				g->XorDottedRect(rect);
+				world->BlendImage(placeSaveThumb->Data(), 0x80, rect);
+				world->XorDottedRect(rect);
 			}
 		}
 		else
 		{
 			if(selectPoint1.X==-1)
 			{
-				g->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ XRES, YRES }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ XRES, YRES }), 0x000000_rgb .WithAlpha(100));
 			}
 			else
 			{
@@ -2266,17 +2368,18 @@ void GameView::OnDraw()
 				if(y2>YRES-1)
 					y2 = YRES-1;
 
-				g->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ XRES, y1 }), 0x000000_rgb .WithAlpha(100));
-				g->BlendFilledRect(RectSized(Vec2{ 0, y2+1 }, Vec2{ XRES, YRES-y2-1 }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ XRES, y1 }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ 0, y2+1 }, Vec2{ XRES, YRES-y2-1 }), 0x000000_rgb .WithAlpha(100));
 
-				g->BlendFilledRect(RectSized(Vec2{ 0, y1 }, Vec2{ x1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
-				g->BlendFilledRect(RectSized(Vec2{ x2+1, y1 }, Vec2{ XRES-x2-1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ 0, y1 }, Vec2{ x1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
+				world->BlendFilledRect(RectSized(Vec2{ x2+1, y1 }, Vec2{ XRES-x2-1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
 
-				g->XorDottedRect(RectBetween(Vec2{ x1, y1 }, Vec2{ x2, y2 }));
+				world->XorDottedRect(RectBetween(Vec2{ x1, y1 }, Vec2{ x2, y2 }));
 			}
 		}
 	}
 
+	DrawWorld(g);
 	g->RenderZoom();
 
 	if (doScreenshot)
@@ -2528,6 +2631,9 @@ void GameView::OnDraw()
 		//FPS and some version info
 		StringBuilder fpsInfo;
 		fpsInfo << Format::Precision(2) << "FPS: " << ui::Engine::Ref().GetFps();
+
+		if (auto scale = c->GetCamera().GetScale(); scale != 1.0)
+			fpsInfo << " Zoom: " << float(scale) << "x";
 
 		if (showDebug)
 		{
