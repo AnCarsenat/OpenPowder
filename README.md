@@ -1,3 +1,12 @@
+OpenPowder
+==========
+
+OpenPowder is an unofficial fork of [The Powder Toy](https://github.com/The-Powder-Toy/The-Powder-Toy). It is not made or supported by the developers of The Powder Toy: please report its bugs [here](https://github.com/AnCarsenat/OpenPowder/issues), not to them.
+
+Much of what this fork adds is written with the help of AI, which the upstream project does not accept. **Do not submit code from this fork to upstream.** See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The original readme follows.
+
 The Powder Toy - June 2026
 ==========================
 
