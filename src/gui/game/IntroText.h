@@ -69,6 +69,7 @@ inline ByteString IntroText()
 	      "\n"
 	      "Use \bo0-9\bg to select a view mode.\n"
 	      "Use \bo'" << key(keyActionHud) << "'\bg to toggle the HUD. Use \bo'" << key(keyActionDebugHud) << "'\bg to toggle debug mode in the HUD.\n"
+	      "\boAlt+wheel\bg, \bo" << key(keyActionZoomIn) << "\bg and \bo" << key(keyActionZoomOut) << "\bg zoom the entire view. \boAlt+right drag\bg moves it, \bo" << key(keyActionZoomReset) << "\bg resets it.\n"
 	      "Use \bo'" << key(keyActionZoomWindow) << "'\bg for a zoom tool. Click to make the drawable zoom window stay around. Use the wheel to change the zoom strength.\n"
 	      "Use \bo" << key(keyActionFindElement) << "\bg to highlight a selected element on the screen.\n"
 	      "\n";

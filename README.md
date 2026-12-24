@@ -75,7 +75,12 @@ These are the defaults, they can be changed under Key bindings in the settings.
 | TAB                     | Switch between circle/square/triangle brush                     |
 | Space                   | Pause                                                           |
 | Q / Esc                 | Quit                                                            |
-| Z                       | Zoom                                                            |
+| Z                       | Zoom window                                                     |
+| Alt + Mouse scroll      | Zoom the entire view                                            |
+| Page Up / Page Down     | Zoom the entire view                                            |
+| Alt + Right drag        | Move the view                                                   |
+| Ctrl + Arrow keys       | Move the view                                                   |
+| Home                    | Reset the view                                                  |
 | S                       | Save stamp (use with Ctrl when STK2 is out)                     |
 | L                       | Load last saved stamp                                           |
 | K                       | Stamp library                                                   |

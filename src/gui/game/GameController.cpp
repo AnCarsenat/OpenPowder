@@ -356,6 +356,29 @@ ui::Point GameController::PointTranslate(ui::Point point)
 	return gameModel->AdjustZoomCoords(point);
 }
 
+const Camera &GameController::GetCamera() const
+{
+	return gameModel->GetCamera();
+}
+
+void GameController::ZoomCamera(int steps, ui::Point anchor)
+{
+	gameModel->GetCamera().Zoom(steps, anchor);
+	gameView->CameraChanged();
+}
+
+void GameController::PanCamera(ui::Point offset)
+{
+	gameModel->GetCamera().Pan(offset);
+	gameView->CameraChanged();
+}
+
+void GameController::SetCamera(double scale, Vec2<double> origin)
+{
+	gameModel->GetCamera().Set(scale, origin);
+	gameView->CameraChanged();
+}
+
 ui::Point GameController::NormaliseBlockCoord(ui::Point point)
 {
 	return (point/CELL)*CELL;
@@ -898,7 +921,7 @@ void GameController::Update()
 	if (pos.X < XRES && pos.Y < YRES)
 		gameView->SetSample(gameModel->GetSimulation()->GetSample(PointTranslate(pos).X, PointTranslate(pos).Y));
 	else
-		gameView->SetSample(gameModel->GetSimulation()->GetSample(pos.X, pos.Y));
+		gameView->SetSample(gameModel->GetSimulation()->GetSample(-1, -1));
 
 	Simulation * sim = gameModel->GetSimulation();
 	if (gameModel->IsSimRunning())

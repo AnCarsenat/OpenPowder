@@ -74,6 +74,13 @@ namespace
 			{ "InvertAir"            , "Invert pressure and velocity"    , keyContextGame , { Key(SDL_SCANCODE_I) } },
 			{ "ResetSpark"           , "Reset electricity"               , keyContextGame , { Ctrl(Key(SDL_SCANCODE_EQUALS)) } },
 
+			{ "ZoomIn"               , "Zoom in"                         , keyContextGame , { Key(SDL_SCANCODE_PAGEUP) } },
+			{ "ZoomOut"              , "Zoom out"                        , keyContextGame , { Key(SDL_SCANCODE_PAGEDOWN) } },
+			{ "ZoomReset"            , "Reset zoom"                      , keyContextGame , { Key(SDL_SCANCODE_HOME) } },
+			{ "ViewLeft"             , "Move view left"                  , keyContextGame , { Ctrl(Key(SDL_SCANCODE_LEFT)) } },
+			{ "ViewRight"            , "Move view right"                 , keyContextGame , { Ctrl(Key(SDL_SCANCODE_RIGHT)) } },
+			{ "ViewUp"               , "Move view up"                    , keyContextGame , { Ctrl(Key(SDL_SCANCODE_UP)) } },
+			{ "ViewDown"             , "Move view down"                  , keyContextGame , { Ctrl(Key(SDL_SCANCODE_DOWN)) } },
 			{ "ZoomWindow"           , "Zoom window"                     , keyContextGame , { Key(SDL_SCANCODE_Z) } },
 			{ "Hud"                  , "Toggle HUD"                      , keyContextGame , { Key(SDL_SCANCODE_H) } },
 			{ "DebugHud"             , "Toggle debug mode"               , keyContextGame , { Key(SDL_SCANCODE_D), Key(SDL_SCANCODE_F3) } },

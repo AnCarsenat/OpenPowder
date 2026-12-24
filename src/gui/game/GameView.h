@@ -51,6 +51,10 @@ private:
 	bool skipDraw;
 	bool zoomEnabled;
 	bool zoomCursorFixed;
+	bool panning = false; // dragging the view with the mouse
+	ui::Point panPoint{ 0, 0 };
+	std::unique_ptr<Graphics> worldGraphics;
+	void DrawWorld(Graphics *g) const;
 	int zoomWindowScan = 0; // the key that opened the zoom window, releasing it closes the window
 	bool mouseInZoom;
 	bool drawSnap;
@@ -271,6 +275,7 @@ public:
 
 	void SkipIntroText();
 	void ToggleIntroText();
+	void CameraChanged();
 	void DoKeyAction(KeyAction action, int scan);
 	void AdjustToolSize(int delta, bool logarithmic);
 	pixel GetPixelUnderMouse() const;

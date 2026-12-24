@@ -165,14 +165,18 @@ void SignWindow::DoDraw()
 		Graphics * g = GetGraphics();
 
 		String text = currentSign.getDisplayText(sim, x, y, w, h);
+		auto anchor = ui::Point(currentSign.x, currentSign.y);
+		auto offset = tool->gameModel.GetCamera().WorldToWindow(anchor) - anchor;
+		x += offset.X;
+		y += offset.Y;
 		g->DrawFilledRect(RectSized(Vec2{ x + 1, y + 1 }, Vec2{ w, h - 1 }), 0x000000_rgb);
 		g->DrawRect(RectSized(Vec2{ x, y }, Vec2{ w+1, h }), 0xC0C0C0_rgb);
 		g->BlendText({ x+3, y+4 }, text, 0xFFFFFF_rgb .WithAlpha(255));
 
 		if (currentSign.ju != sign::None)
 		{
-			x = currentSign.x;
-			y = currentSign.y;
+			x = currentSign.x + offset.X;
+			y = currentSign.y + offset.Y;
 			dx = 1 - currentSign.ju;
 			dy = (currentSign.y > 18) ? -1 : 1;
 			for (int j=0; j<4; j++)
