@@ -17,6 +17,9 @@ namespace ui
 	// digits are only accessible with shift, such as AZERTY.
 	int NumberRowDigit(int scan);
 
+	// What is printed on the key in the given position.
+	String KeyName(int scan);
+
 	// What is printed on the key that has the given shortcut scancode, according to the
 	// keyboard layout currently in use.
 	String ShortcutKeyName(int shortcutScan);

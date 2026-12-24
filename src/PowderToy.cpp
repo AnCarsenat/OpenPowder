@@ -19,6 +19,7 @@
 #include "gui/game/GameController.h"
 #include "gui/game/GameView.h"
 #include "gui/game/IntroText.h"
+#include "gui/game/KeyBindings.h"
 #include "gui/dialogues/ConfirmPrompt.h"
 #include "gui/dialogues/ErrorMessage.h"
 #include "gui/interface/Engine.h"
@@ -233,6 +234,7 @@ struct ExplicitSingletons
 {
 	// These need to be listed in the order they are populated in main.
 	std::unique_ptr<GlobalPrefs> globalPrefs;
+	std::unique_ptr<KeyBindings> keyBindings;
 	http::RequestManagerPtr requestManager;
 	std::unique_ptr<Client> client;
 	std::unique_ptr<SaveRenderer> saveRenderer;
@@ -383,6 +385,7 @@ int Main(int argc, char *argv[])
 	}
 	// We're now in the correct directory, time to get prefs.
 	explicitSingletons->globalPrefs = std::make_unique<GlobalPrefs>();
+	explicitSingletons->keyBindings = std::make_unique<KeyBindings>();
 
 	auto &prefs = GlobalPrefs::Ref();
 

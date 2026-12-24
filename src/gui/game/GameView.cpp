@@ -8,6 +8,7 @@
 #include "GameController.h"
 #include "GameModel.h"
 #include "IntroText.h"
+#include "KeyBindings.h"
 #include "Menu.h"
 #include "MenuButton.h"
 #include "Misc.h"
@@ -1365,287 +1366,48 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 		introText = 50;
 	}
 
-	auto shortcutScan = ui::ShortcutScancode(key, scan);
-
-	if (selectMode != SelectNone)
+	auto &keyBindings = KeyBindings::Ref();
+	if (selectMode == PlaceSave)
 	{
-		if (selectMode == PlaceSave)
+		if (auto action = keyBindings.Find(keyContextPaste, key, scan, shift, ctrl, alt))
 		{
-			switch (key)
+			switch (*action)
 			{
-			case SDLK_RIGHT:
-				TranslateSave({  1,  0 });
-				return;
-			case SDLK_LEFT:
-				TranslateSave({ -1,  0 });
-				return;
-			case SDLK_UP:
-				TranslateSave({  0, -1 });
-				return;
-			case SDLK_DOWN:
-				TranslateSave({  0,  1 });
-				return;
+			case keyActionPasteRight: TranslateSave({  1,  0 }); return;
+			case keyActionPasteLeft : TranslateSave({ -1,  0 }); return;
+			case keyActionPasteUp   : TranslateSave({  0, -1 }); return;
+			case keyActionPasteDown : TranslateSave({  0,  1 }); return;
+			default: break;
 			}
-			if (shortcutScan == SDL_SCANCODE_R && !repeat)
+			if (!repeat)
 			{
-				if (ctrl && shift)
+				switch (*action)
 				{
-					//Vertical flip
-					TransformSave(Mat2<int>::MirrorY);
+				case keyActionPasteRotate          : TransformSave(Mat2<int>::CCW    ); return; // Rotate 90deg
+				case keyActionPasteMirrorHorizontal: TransformSave(Mat2<int>::MirrorX); return;
+				case keyActionPasteMirrorVertical  : TransformSave(Mat2<int>::MirrorY); return;
+				default: break;
 				}
-				else if (!ctrl && shift)
-				{
-					//Horizontal flip
-					TransformSave(Mat2<int>::MirrorX);
-				}
-				else
-				{
-					//Rotate 90deg
-					TransformSave(Mat2<int>::CCW);
-				}
-				return;
 			}
 		}
 	}
 
 	if (repeat)
 		return;
-	if (c->ReservedForPlayer2(scan, ctrl))
+	if (c->ReservedForPlayer(key, scan, ctrl))
 		return;
-	bool didKeyShortcut = true;
-	switch (shortcutScan)
+	if (key == SDLK_AC_BACK)
 	{
-	case SDL_SCANCODE_GRAVE:
-		c->ShowConsole();
-		break;
-	case SDL_SCANCODE_SPACE: //Space
-		c->SetPaused();
-		break;
-	case SDL_SCANCODE_Z:
-		if (selectMode != SelectNone && isMouseDown)
-			break;
-		if (ctrl && !isMouseDown)
-		{
-			if (shift)
-				c->HistoryForward();
-			else
-				c->HistoryRestore();
-		}
-		else
-		{
-			isMouseDown = false;
-			zoomCursorFixed = false;
-			c->SetZoomEnabled(true);
-		}
-		break;
-	case SDL_SCANCODE_P:
-	case SDL_SCANCODE_F2:
-		if (ctrl)
-		{
-			if (shift)
-				c->SetActiveTool(1, "DEFAULT_UI_PROPERTY");
-			else
-				c->SetActiveTool(0, "DEFAULT_UI_PROPERTY");
-		}
-		else
-			doScreenshot = true;
-		break;
-	case SDL_SCANCODE_F3:
-		SetDebugHUD(!GetDebugHUD());
-		break;
-	case SDL_SCANCODE_F5:
-		c->ReloadSim();
-		break;
-	case SDL_SCANCODE_R:
-		if (ctrl)
-			c->ReloadSim();
-		break;
-	case SDL_SCANCODE_E:
-		if (ctrl)
-			c->SetEdgeMode(c->GetEdgeMode() + 1);
-		else
-			c->OpenElementSearch();
-		break;
-	case SDL_SCANCODE_F:
-		if (ctrl)
-		{
-			auto findingElementCandidate = FindingElementCandidate();
-			if (rendererSettings->findingElement == findingElementCandidate)
-			{
-				rendererSettings->findingElement = std::nullopt;
-			}
-			else
-			{
-				rendererSettings->findingElement = findingElementCandidate;
-			}
-		}
-		else
-			c->FrameStep();
-		break;
-	case SDL_SCANCODE_G:
-		if (ctrl)
-			c->ShowGravityGrid();
-		else if(shift)
-			c->AdjustGridSize(-1);
-		else
-			c->AdjustGridSize(1);
-		break;
-	case SDL_SCANCODE_F1:
-		ToggleIntroText();
-		break;
-	case SDL_SCANCODE_F11:
-		ui::Engine::Ref().SetFullscreen(!ui::Engine::Ref().GetFullscreen());
-		break;
-	case SDL_SCANCODE_H:
-		if(ctrl)
-			ToggleIntroText();
-		else
-			showHud = !showHud;
-		break;
-	case SDL_SCANCODE_B:
-		if(ctrl)
-			c->SetDecoration();
-		else
-			if (colourPicker->GetParentWindow())
-				c->SetActiveMenu(lastMenu);
-			else
-			{
-				c->SetDecoration(true);
-				c->SetPaused(true);
-				c->SetActiveMenu(SC_DECO);
-			}
-		break;
-	case SDL_SCANCODE_Y:
-		if (ctrl)
-		{
-			c->HistoryForward();
-		}
-		else
-		{
-			c->SwitchAir();
-		}
-		break;
-	case SDL_SCANCODE_ESCAPE:
-	case SDL_SCANCODE_Q:
 		if (ALLOW_QUIT)
 		{
 			ui::Engine::Ref().ConfirmExit();
 		}
-		break;
-	case SDL_SCANCODE_U:
-		if (ctrl)
-			c->ResetAHeat();
-		else
-			c->ToggleAHeat();
-		break;
-	case SDL_SCANCODE_N:
-		c->ToggleNewtonianGravity();
-		break;
-	case SDL_SCANCODE_EQUALS:
-		if(ctrl)
-			c->ResetSpark();
-		else
-			c->ResetAir();
-		break;
-	case SDL_SCANCODE_C:
-		if(ctrl)
-		{
-			selectMode = SelectCopy;
-			selectPoint1 = selectPoint2 = ui::Point(-1, -1);
-			isMouseDown = false;
-			buttonTip = "\x0F\xEF\xEF\020Click-and-drag to specify an area to copy (right click = cancel)";
-			buttonTipShow = 120;
-		}
-		break;
-	case SDL_SCANCODE_X:
-		if(ctrl)
-		{
-			selectMode = SelectCut;
-			selectPoint1 = selectPoint2 = ui::Point(-1, -1);
-			isMouseDown = false;
-			buttonTip = "\x0F\xEF\xEF\020Click-and-drag to specify an area to copy then cut (right click = cancel)";
-			buttonTipShow = 120;
-		}
-		break;
-	case SDL_SCANCODE_V:
-		if (ctrl)
-		{
-			if (c->LoadClipboard())
-			{
-				selectPoint1 = selectPoint2 = mousePosition;
-				isMouseDown = false;
-			}
-		}
-		break;
-	case SDL_SCANCODE_L:
-	{
-		auto &stampIDs = Client::Ref().GetStamps();
-		if (stampIDs.size())
-		{
-			auto saveFile = Client::Ref().GetStamp(stampIDs[0]);
-			if (!saveFile || !saveFile->GetGameSave())
-				break;
-			c->LoadStamp(saveFile->TakeGameSave());
-			selectPoint1 = selectPoint2 = mousePosition;
-			isMouseDown = false;
-			break;
-		}
+		return;
 	}
-	case SDL_SCANCODE_K:
-		selectMode = SelectNone;
-		selectPoint1 = selectPoint2 = ui::Point(-1, -1);
-		c->OpenStamps();
-		break;
-	case SDL_SCANCODE_RIGHTBRACKET:
-		if(zoomEnabled && !zoomCursorFixed)
-			c->AdjustZoomSize(1, !alt);
-		else
-			c->AdjustBrushSize(1, !alt, ctrlBehaviour, shiftBehaviour);
-		break;
-	case SDL_SCANCODE_LEFTBRACKET:
-		if(zoomEnabled && !zoomCursorFixed)
-			c->AdjustZoomSize(-1, !alt);
-		else
-			c->AdjustBrushSize(-1, !alt, ctrlBehaviour, shiftBehaviour);
-		break;
-	case SDL_SCANCODE_I:
-		if(ctrl)
-			c->Install();
-		else
-			c->InvertAirSim();
-		break;
-	case SDL_SCANCODE_SEMICOLON:
-		if (ctrl)
-			c->SetReplaceModeFlags(c->GetReplaceModeFlags()^SPECIFIC_DELETE);
-		else
-			c->SetReplaceModeFlags(c->GetReplaceModeFlags()^REPLACE_MODE);
-		break;
-	default:
-		didKeyShortcut = false;
-	}
-	if (!didKeyShortcut)
+	if (auto action = keyBindings.Find(keyContextGame, key, scan, shift, ctrl, alt))
 	{
-		switch (key)
-		{
-		case SDLK_AC_BACK:
-			if (ALLOW_QUIT)
-			{
-				ui::Engine::Ref().ConfirmExit();
-			}
-			break;
-		case SDLK_TAB: //Tab
-			c->ChangeBrush();
-			break;
-		case SDLK_INSERT:
-			if (ctrl)
-				c->SetReplaceModeFlags(c->GetReplaceModeFlags()^SPECIFIC_DELETE);
-			else
-				c->SetReplaceModeFlags(c->GetReplaceModeFlags()^REPLACE_MODE);
-			break;
-		case SDLK_DELETE:
-			c->SetReplaceModeFlags(c->GetReplaceModeFlags()^SPECIFIC_DELETE);
-			break;
-		}
+		DoKeyAction(*action, scan);
+		return;
 	}
 
 	auto digit = ui::NumberRowDigit(scan);
@@ -1671,6 +1433,211 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 	}
 }
 
+void GameView::DoKeyAction(KeyAction action, int scan)
+{
+	switch (action)
+	{
+	case keyActionConsole:
+		c->ShowConsole();
+		break;
+	case keyActionPause:
+		c->SetPaused();
+		break;
+	case keyActionUndo:
+		if (!isMouseDown)
+			c->HistoryRestore();
+		break;
+	case keyActionRedo:
+		if (!isMouseDown)
+			c->HistoryForward();
+		break;
+	case keyActionZoomWindow:
+		if (selectMode != SelectNone && isMouseDown)
+			break;
+		isMouseDown = false;
+		zoomCursorFixed = false;
+		zoomWindowScan = scan;
+		c->SetZoomEnabled(true);
+		break;
+	case keyActionScreenshot:
+		doScreenshot = true;
+		break;
+	case keyActionPropertyToolLeft:
+		c->SetActiveTool(0, "DEFAULT_UI_PROPERTY");
+		break;
+	case keyActionPropertyToolRight:
+		c->SetActiveTool(1, "DEFAULT_UI_PROPERTY");
+		break;
+	case keyActionDebugHud:
+		SetDebugHUD(!GetDebugHUD());
+		break;
+	case keyActionReloadSimulation:
+		c->ReloadSim();
+		break;
+	case keyActionEdgeMode:
+		c->SetEdgeMode(c->GetEdgeMode() + 1);
+		break;
+	case keyActionElementSearch:
+		c->OpenElementSearch();
+		break;
+	case keyActionFindElement:
+		{
+			auto findingElementCandidate = FindingElementCandidate();
+			if (rendererSettings->findingElement == findingElementCandidate)
+			{
+				rendererSettings->findingElement = std::nullopt;
+			}
+			else
+			{
+				rendererSettings->findingElement = findingElementCandidate;
+			}
+		}
+		break;
+	case keyActionFrameStep:
+		c->FrameStep();
+		break;
+	case keyActionGravityGrid:
+		c->ShowGravityGrid();
+		break;
+	case keyActionGridShrink:
+		c->AdjustGridSize(-1);
+		break;
+	case keyActionGridGrow:
+		c->AdjustGridSize(1);
+		break;
+	case keyActionHelp:
+		ToggleIntroText();
+		break;
+	case keyActionFullscreen:
+		ui::Engine::Ref().SetFullscreen(!ui::Engine::Ref().GetFullscreen());
+		break;
+	case keyActionHud:
+		showHud = !showHud;
+		break;
+	case keyActionToggleDecorations:
+		c->SetDecoration();
+		break;
+	case keyActionDecorationMenu:
+		if (colourPicker->GetParentWindow())
+			c->SetActiveMenu(lastMenu);
+		else
+		{
+			c->SetDecoration(true);
+			c->SetPaused(true);
+			c->SetActiveMenu(SC_DECO);
+		}
+		break;
+	case keyActionAirMode:
+		c->SwitchAir();
+		break;
+	case keyActionGravityMode:
+		c->SwitchGravity();
+		break;
+	case keyActionQuit:
+		if (ALLOW_QUIT)
+		{
+			ui::Engine::Ref().ConfirmExit();
+		}
+		break;
+	case keyActionResetAmbientHeat:
+		c->ResetAHeat();
+		break;
+	case keyActionAmbientHeat:
+		c->ToggleAHeat();
+		break;
+	case keyActionNewtonianGravity:
+		c->ToggleNewtonianGravity();
+		break;
+	case keyActionResetSpark:
+		c->ResetSpark();
+		break;
+	case keyActionResetAir:
+		c->ResetAir();
+		break;
+	case keyActionCopy:
+		selectMode = SelectCopy;
+		selectPoint1 = selectPoint2 = ui::Point(-1, -1);
+		isMouseDown = false;
+		buttonTip = "\x0F\xEF\xEF\020Click-and-drag to specify an area to copy (right click = cancel)";
+		buttonTipShow = 120;
+		break;
+	case keyActionCut:
+		selectMode = SelectCut;
+		selectPoint1 = selectPoint2 = ui::Point(-1, -1);
+		isMouseDown = false;
+		buttonTip = "\x0F\xEF\xEF\020Click-and-drag to specify an area to copy then cut (right click = cancel)";
+		buttonTipShow = 120;
+		break;
+	case keyActionPaste:
+		if (c->LoadClipboard())
+		{
+			selectPoint1 = selectPoint2 = mousePosition;
+			isMouseDown = false;
+		}
+		break;
+	case keyActionStampSelection:
+		BeginStampSelection();
+		break;
+	case keyActionLastStamp:
+		{
+			auto &stampIDs = Client::Ref().GetStamps();
+			if (stampIDs.size())
+			{
+				auto saveFile = Client::Ref().GetStamp(stampIDs[0]);
+				if (!saveFile || !saveFile->GetGameSave())
+					break;
+				c->LoadStamp(saveFile->TakeGameSave());
+				selectPoint1 = selectPoint2 = mousePosition;
+				isMouseDown = false;
+				break;
+			}
+		}
+		[[fallthrough]];
+	case keyActionStampLibrary:
+		selectMode = SelectNone;
+		selectPoint1 = selectPoint2 = ui::Point(-1, -1);
+		c->OpenStamps();
+		break;
+	case keyActionBrushShape:
+		c->ChangeBrush();
+		break;
+	case keyActionBrushGrow:
+		AdjustToolSize(1, true);
+		break;
+	case keyActionBrushShrink:
+		AdjustToolSize(-1, true);
+		break;
+	case keyActionBrushGrowFine:
+		AdjustToolSize(1, false);
+		break;
+	case keyActionBrushShrinkFine:
+		AdjustToolSize(-1, false);
+		break;
+	case keyActionInstall:
+		c->Install();
+		break;
+	case keyActionInvertAir:
+		c->InvertAirSim();
+		break;
+	case keyActionReplaceMode:
+		c->SetReplaceModeFlags(c->GetReplaceModeFlags() ^ REPLACE_MODE);
+		break;
+	case keyActionSpecificDelete:
+		c->SetReplaceModeFlags(c->GetReplaceModeFlags() ^ SPECIFIC_DELETE);
+		break;
+	default:
+		break;
+	}
+}
+
+void GameView::AdjustToolSize(int delta, bool logarithmic)
+{
+	if (zoomEnabled && !zoomCursorFixed)
+		c->AdjustZoomSize(delta, logarithmic);
+	else
+		c->AdjustBrushSize(delta, logarithmic, ctrlBehaviour, shiftBehaviour);
+}
+
 void GameView::ToggleIntroText()
 {
 	if (!introText)
@@ -1688,7 +1655,7 @@ void GameView::OnKeyRelease(int key, int scan, bool repeat, bool shift, bool ctr
 {
 	if (repeat)
 		return;
-	if (ui::ShortcutScancode(key, scan) == SDL_SCANCODE_Z)
+	if (scan == zoomWindowScan)
 	{
 		if (!zoomCursorFixed && !alt)
 			c->SetZoomEnabled(false);

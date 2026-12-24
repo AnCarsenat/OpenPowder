@@ -68,6 +68,8 @@ Click on the elements with the mouse and draw in the field, like in MS Paint. Th
 Controls
 ===========================================================================
 
+These are the defaults, they can be changed under Key bindings in the settings.
+
 | Key                     | Action                                                          |
 | ----------------------- | --------------------------------------------------------------- |
 | TAB                     | Switch between circle/square/triangle brush                     |

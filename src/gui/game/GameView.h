@@ -1,4 +1,5 @@
 #pragma once
+#include "KeyBindings.h"
 #include "common/String.h"
 #include "gui/interface/Window.h"
 #include "gui/interface/Fade.h"
@@ -50,6 +51,7 @@ private:
 	bool skipDraw;
 	bool zoomEnabled;
 	bool zoomCursorFixed;
+	int zoomWindowScan = 0; // the key that opened the zoom window, releasing it closes the window
 	bool mouseInZoom;
 	bool drawSnap;
 	bool shiftBehaviour;
@@ -269,6 +271,8 @@ public:
 
 	void SkipIntroText();
 	void ToggleIntroText();
+	void DoKeyAction(KeyAction action, int scan);
+	void AdjustToolSize(int delta, bool logarithmic);
 	pixel GetPixelUnderMouse() const;
 
 	const RendererFrame &GetRendererFrame() const

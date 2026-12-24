@@ -55,31 +55,33 @@ namespace ui
 		return usScan == SDL_SCANCODE_UNKNOWN ? scan : usScan;
 	}
 
+	String KeyName(int scan)
+	{
+		ByteString keyName = SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_Scancode(scan)));
+		if (!keyName.size())
+		{
+			keyName = SDL_GetScancodeName(SDL_Scancode(scan));
+		}
+		return keyName.FromUtf8();
+	}
+
 	String ShortcutKeyName(int shortcutScan)
 	{
-		auto name = [](int scan) {
-			ByteString keyName = SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_Scancode(scan)));
-			if (!keyName.size())
-			{
-				keyName = SDL_GetScancodeName(SDL_Scancode(scan));
-			}
-			return keyName.FromUtf8();
-		};
 		auto matches = [shortcutScan](int scan) {
 			return ShortcutScancode(SDL_GetKeyFromScancode(SDL_Scancode(scan)), scan) == shortcutScan;
 		};
 		// More than one key may match, prefer the one in the expected position.
 		if (matches(shortcutScan))
 		{
-			return name(shortcutScan);
+			return KeyName(shortcutScan);
 		}
 		for (int scan = 0; scan < SDL_NUM_SCANCODES; ++scan)
 		{
 			if (matches(scan))
 			{
-				return name(scan);
+				return KeyName(scan);
 			}
 		}
-		return name(shortcutScan);
+		return KeyName(shortcutScan);
 	}
 }

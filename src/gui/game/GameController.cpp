@@ -6,6 +6,7 @@
 #include "GameModel.h"
 #include "GameModelException.h"
 #include "GameView.h"
+#include "KeyBindings.h"
 #include "Menu.h"
 #include "Notification.h"
 #include "QuickOptions.h"
@@ -40,7 +41,6 @@
 #include "gui/dialogues/InformationMessage.h"
 #include "gui/dialogues/ConfirmPrompt.h"
 #include "gui/interface/Engine.h"
-#include "gui/interface/KeyboardLayout.h"
 
 #include "gui/colourpicker/ColourPickerActivity.h"
 #include "gui/elementsearch/ElementSearchActivity.h"
@@ -609,14 +609,49 @@ bool GameController::TextEditing(String text)
 	return commandInterface->HandleEvent(TextEditingEvent{ text });
 }
 
-bool GameController::ReservedForPlayer2(int scan, bool ctrl)
+// Bits of playerst::comm
+constexpr int playerCommLeft  = 0x01;
+constexpr int playerCommRight = 0x02;
+constexpr int playerCommJump  = 0x04;
+constexpr int playerCommUse   = 0x08;
+
+struct PlayerCommand
 {
-	if (!gameModel->GetSimulation()->elementCount[PT_STKM2] || ctrl)
+	int player;
+	int comm;
+};
+
+static std::optional<PlayerCommand> GetPlayerCommand(int key, int scan)
+{
+	auto action = KeyBindings::Ref().Find(keyContextPlayers, key, scan, false, false, false);
+	if (!action)
+	{
+		return std::nullopt;
+	}
+	switch (*action)
+	{
+	case keyActionPlayer1Left : return PlayerCommand{ 1, playerCommLeft  };
+	case keyActionPlayer1Right: return PlayerCommand{ 1, playerCommRight };
+	case keyActionPlayer1Jump : return PlayerCommand{ 1, playerCommJump  };
+	case keyActionPlayer1Use  : return PlayerCommand{ 1, playerCommUse   };
+	case keyActionPlayer2Left : return PlayerCommand{ 2, playerCommLeft  };
+	case keyActionPlayer2Right: return PlayerCommand{ 2, playerCommRight };
+	case keyActionPlayer2Jump : return PlayerCommand{ 2, playerCommJump  };
+	case keyActionPlayer2Use  : return PlayerCommand{ 2, playerCommUse   };
+	default: break;
+	}
+	return std::nullopt;
+}
+
+bool GameController::ReservedForPlayer(int key, int scan, bool ctrl)
+{
+	auto command = GetPlayerCommand(key, scan);
+	if (!command || ctrl)
 	{
 		return false;
 	}
-	// These are the positions of the keys, see KeyboardLayout.h.
-	return scan == SDL_SCANCODE_W || scan == SDL_SCANCODE_A || scan == SDL_SCANCODE_S || scan == SDL_SCANCODE_D;
+	auto *sim = gameModel->GetSimulation();
+	return sim->elementCount[command->player == 2 ? PT_STKM2 : PT_STKM];
 }
 
 bool GameController::KeyPress(int key, int scan, bool repeat, bool shift, bool ctrl, bool alt)
@@ -627,64 +662,15 @@ bool GameController::KeyPress(int key, int scan, bool repeat, bool shift, bool c
 	if (ret)
 	{
 		Simulation * sim = gameModel->GetSimulation();
-		if (!gameView->GetPlacingSave())
+		if (auto command = GetPlayerCommand(key, scan))
 		{
-			// Go right command
-			if (key == SDLK_RIGHT)
+			if (command->player == 2)
 			{
-				sim->player.comm = (int)(sim->player.comm)|0x02;
+				sim->player2.comm = (int)(sim->player2.comm) | command->comm;
 			}
-			// Go left command
-			else if (key == SDLK_LEFT)
+			else if (!gameView->GetPlacingSave())
 			{
-				sim->player.comm = (int)(sim->player.comm)|0x01;
-			}
-			// Use element command
-			else if (key == SDLK_DOWN && ((int)(sim->player.comm)&0x08)!=0x08)
-			{
-				sim->player.comm = (int)(sim->player.comm)|0x08;
-			}
-			// Jump command
-			else if (key == SDLK_UP && ((int)(sim->player.comm)&0x04)!=0x04)
-			{
-				sim->player.comm = (int)(sim->player.comm)|0x04;
-			}
-		}
-
-		// Go right command
-		if (scan == SDL_SCANCODE_D)
-		{
-			sim->player2.comm = (int)(sim->player2.comm)|0x02;
-		}
-		// Go left command
-		else if (scan == SDL_SCANCODE_A)
-		{
-			sim->player2.comm = (int)(sim->player2.comm)|0x01;
-		}
-		// Use element command
-		else if (scan == SDL_SCANCODE_S && ((int)(sim->player2.comm)&0x08)!=0x08)
-		{
-			sim->player2.comm = (int)(sim->player2.comm)|0x08;
-		}
-		// Jump command
-		else if (scan == SDL_SCANCODE_W && ((int)(sim->player2.comm)&0x04)!=0x04)
-		{
-			sim->player2.comm = (int)(sim->player2.comm)|0x04;
-		}
-
-		if (!ReservedForPlayer2(scan, ctrl))
-		{
-			switch (ui::ShortcutScancode(key, scan))
-			{
-			case SDL_SCANCODE_W:
-				SwitchGravity();
-				break;
-			case SDL_SCANCODE_D:
-				gameView->SetDebugHUD(!gameView->GetDebugHUD());
-				break;
-			case SDL_SCANCODE_S:
-				gameView->BeginStampSelection();
-				break;
+				sim->player.comm = (int)(sim->player.comm) | command->comm;
 			}
 		}
 
@@ -710,50 +696,14 @@ bool GameController::KeyRelease(int key, int scan, bool repeat, bool shift, bool
 	if (ret)
 	{
 		Simulation * sim = gameModel->GetSimulation();
-
-		switch (key)
+		if (auto command = GetPlayerCommand(key, scan))
 		{
-			case SDLK_LEFT:
-				{
-					sim->player.pcomm = sim->player.comm;  //Saving last movement
-					sim->player.comm = (int)(sim->player.comm)&14;  // Clear 0x1
-				}
-				break;
-			case SDLK_RIGHT:
-				{
-					sim->player.pcomm = sim->player.comm;  //Saving last movement
-					sim->player.comm = (int)(sim->player.comm)&13;  // Clear 0x2
-				}
-				break;
-			case SDLK_UP:
-				sim->player.comm = (int)(sim->player.comm)&11; // Clear 0x4
-				break;
-			case SDLK_DOWN:
-				sim->player.comm = (int)(sim->player.comm)&7; // Clear 0x8
-				break;
-		}
-
-		// STKM2
-		switch (scan)
-		{
-			case SDL_SCANCODE_A:
-				{
-					sim->player2.pcomm = sim->player2.comm;  //Saving last movement
-					sim->player2.comm = (int)(sim->player2.comm)&14;  // Clear 0x1
-				}
-				break;
-			case SDL_SCANCODE_D:
-				{
-					sim->player2.pcomm = sim->player2.comm;  //Saving last movement
-					sim->player2.comm = (int)(sim->player2.comm)&13;  // Clear 0x2
-				}
-				break;
-			case SDL_SCANCODE_W:
-				sim->player2.comm = (int)(sim->player2.comm)&11; // Clear 0x4
-				break;
-			case SDL_SCANCODE_S:
-				sim->player2.comm = (int)(sim->player2.comm)&7; // Clear 0x8
-				break;
+			auto &player = command->player == 2 ? sim->player2 : sim->player;
+			if (command->comm == playerCommLeft || command->comm == playerCommRight)
+			{
+				player.pcomm = player.comm; // Saving last movement
+			}
+			player.comm = (int)(player.comm) & ~command->comm;
 		}
 	}
 	return ret;
