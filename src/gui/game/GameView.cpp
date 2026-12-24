@@ -1110,8 +1110,14 @@ void GameView::OnMouseMove(int x, int y, int dx, int dy)
 {
 	if (panning)
 	{
-		c->PanCamera(panPoint - ui::Point(x, y));
-		panPoint = ui::Point(x, y);
+		auto moved = panPoint - ui::Point(x, y);
+		// a click is allowed to be a little shaky
+		if (panMoved || std::abs(moved.X) > 3 || std::abs(moved.Y) > 3)
+		{
+			panMoved = true;
+			c->PanCamera(moved);
+			panPoint = ui::Point(x, y);
+		}
 	}
 	bool newMouseInZoom = c->MouseInZoom(ui::Point(x, y));
 	mousePosition = c->PointTranslate(ui::Point(x, y));
@@ -1162,17 +1168,19 @@ void GameView::OnMouseMove(int x, int y, int dx, int dy)
 void GameView::OnMouseDown(int x, int y, unsigned button)
 {
 	currentMouse = ui::Point(x, y);
+	if (button == SDL_BUTTON_MIDDLE)
+	{
+		// Moves the view if the mouse moves before the button is released, samples otherwise.
+		if (!isMouseDown && RES.OriginRect().Contains(currentMouse))
+		{
+			panning = true;
+			panMoved = false;
+			panPoint = currentMouse;
+		}
+		return;
+	}
 	if (altBehaviour && !shiftBehaviour && !ctrlBehaviour)
 	{
-		if (button == SDL_BUTTON_RIGHT)
-		{
-			if (!isMouseDown && RES.OriginRect().Contains(currentMouse))
-			{
-				panning = true;
-				panPoint = currentMouse;
-			}
-			return;
-		}
 		button = SDL_BUTTON_MIDDLE;
 	}
 	if  (!(zoomEnabled && !zoomCursorFixed))
@@ -1242,9 +1250,17 @@ void GameView::OnMouseUp(int x, int y, unsigned button)
 	currentMouse = ui::Point(x, y);
 	if (panning)
 	{
-		if (button == SDL_BUTTON_RIGHT)
+		if (button == SDL_BUTTON_MIDDLE)
 		{
 			panning = false;
+			if (!panMoved && selectMode == SelectNone && !(zoomEnabled && !zoomCursorFixed))
+			{
+				toolIndex = 2;
+				c->SetLastTool(c->GetActiveTool(toolIndex));
+				c->HistorySnapshot();
+				auto position = c->PointTranslate(panPoint);
+				c->DrawPoints(toolIndex, position, position, false);
+			}
 		}
 		return;
 	}
@@ -1362,20 +1378,15 @@ void GameView::OnMouseWheel(int x, int y, int d)
 {
 	if (!d)
 		return;
-	if (altBehaviour && !shiftBehaviour && !ctrlBehaviour)
-	{
-		c->ZoomCamera(d > 0 ? 1 : -1, ui::Point(x, y).Clamp(RES.OriginRect()));
-		return;
-	}
-	if (selectMode != SelectNone)
-	{
-		return;
-	}
 	if (zoomEnabled && !zoomCursorFixed)
 	{
 		c->AdjustZoomSize(d);
 	}
-	else
+	else if (!altBehaviour && !shiftBehaviour && !ctrlBehaviour)
+	{
+		c->ZoomCamera(d > 0 ? 1 : -1, ui::Point(x, y).Clamp(RES.OriginRect()));
+	}
+	else if (selectMode == SelectNone)
 	{
 		c->AdjustBrushSize(d, false, ctrlBehaviour, shiftBehaviour);
 	}

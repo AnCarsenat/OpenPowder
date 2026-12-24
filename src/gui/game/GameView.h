@@ -52,6 +52,7 @@ private:
 	bool zoomEnabled;
 	bool zoomCursorFixed;
 	bool panning = false; // dragging the view with the mouse
+	bool panMoved = false; // if not, it was only a click
 	ui::Point panPoint{ 0, 0 };
 	std::unique_ptr<Graphics> worldGraphics;
 	int zoomWindowScan = 0; // the key that opened the zoom window, releasing it closes the window

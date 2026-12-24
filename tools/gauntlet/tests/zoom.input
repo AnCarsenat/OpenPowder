@@ -1,12 +1,10 @@
 wait 10
 key F1
 move 100 100
-mod alt
 wheel 1
 wheel 1
 wheel 1
 wheel 1
-mod none
 wait 3
 mdown 1
 mup 1
@@ -26,14 +24,34 @@ wait 3
 mup 1
 mod none
 wait 3
-mod alt
-mdown 3
+mdown 2
 move 60 60
-mup 3
-mod none
+mup 2
 key Right ctrl
 wait 60
 key PageDown
 key Home
+wait 5
+move 100 100
+mdown 2
+mup 2
+wait 4
+move 101 100
+mdown 2
+move 102 101
+mup 2
+wait 4
+mod alt
+move 100 100
+mdown 3
+mup 3
+wait 4
+move 105 100
+mdown 1
+mup 1
+wait 4
+wheel 1
+wheel 1
+mod none
 wait 5
 quit

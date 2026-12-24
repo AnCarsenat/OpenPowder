@@ -56,7 +56,7 @@ inline ByteString IntroText()
 	      "Pick your material from the menu using \bomouse left/right\bg buttons.\n"
 	      "Draw freeform lines by dragging your mouse left/right button across the drawing area.\n"
 	      "\n"
-	      "Use the \bomouse scroll wheel\bg, or \bo'" << key(keyActionBrushShrink) << "'\bg and \bo'" << key(keyActionBrushGrow) << "'\bg, to change the tool size for particles. Press \bo" << key(keyActionBrushShape) << "\bg to change the brush shape.\n"
+	      "Use \boAlt+wheel\bg, or \bo'" << key(keyActionBrushShrink) << "'\bg and \bo'" << key(keyActionBrushGrow) << "'\bg, to change the tool size for particles. Press \bo" << key(keyActionBrushShape) << "\bg to change the brush shape.\n"
 	      "\boMiddle click\bg or \boAlt+click\bg to \"sample\" the particles.\n"
 	      "\bo" << key(keyActionCopy) << "\bg, \bo" << key(keyActionCut) << "\bg and \bo" << key(keyActionPaste) << "\bg are copy, cut and paste respectively.\n"
 	      "When pasting, use \bo'" << key(keyActionPasteRotate) << "'\bg to rotate, \bo" << key(keyActionPasteMirrorHorizontal) << "\bg and \bo" << key(keyActionPasteMirrorVertical) << "\bg to mirror horizontally or vertically.\n"
@@ -69,7 +69,7 @@ inline ByteString IntroText()
 	      "\n"
 	      "Use \bo0-9\bg to select a view mode.\n"
 	      "Use \bo'" << key(keyActionHud) << "'\bg to toggle the HUD. Use \bo'" << key(keyActionDebugHud) << "'\bg to toggle debug mode in the HUD.\n"
-	      "\boAlt+wheel\bg, \bo" << key(keyActionZoomIn) << "\bg and \bo" << key(keyActionZoomOut) << "\bg zoom the entire view. \boAlt+right drag\bg moves it, \bo" << key(keyActionZoomReset) << "\bg resets it.\n"
+	      "The \bomouse wheel\bg, \bo" << key(keyActionZoomIn) << "\bg and \bo" << key(keyActionZoomOut) << "\bg zoom the entire view. \boMiddle button drag\bg moves it, \bo" << key(keyActionZoomReset) << "\bg resets it.\n"
 	      "Use \bo'" << key(keyActionZoomWindow) << "'\bg for a zoom tool. Click to make the drawable zoom window stay around. Use the wheel to change the zoom strength.\n"
 	      "Use \bo" << key(keyActionFindElement) << "\bg to highlight a selected element on the screen.\n"
 	      "\n";

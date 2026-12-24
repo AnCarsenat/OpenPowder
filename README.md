@@ -78,9 +78,9 @@ These are the defaults, they can be changed under Key bindings in the settings.
 | Space                   | Pause                                                           |
 | Q / Esc                 | Quit                                                            |
 | Z                       | Zoom window                                                     |
-| Alt + Mouse scroll      | Zoom the entire view                                            |
+| Mouse scroll            | Zoom the entire view                                            |
 | Page Up / Page Down     | Zoom the entire view                                            |
-| Alt + Right drag        | Move the view                                                   |
+| Middle drag             | Move the view                                                   |
 | Ctrl + Arrow keys       | Move the view                                                   |
 | Home                    | Reset the view                                                  |
 | S                       | Save stamp (use with Ctrl when STK2 is out)                     |
@@ -117,8 +117,8 @@ These are the defaults, they can be changed under Key bindings in the settings.
 | Ctrl + Cursor drag      | Rectangle                                                       |
 | Shift + Cursor drag     | Line                                                            |
 | Middle click            | Sample element                                                  |
-| Alt + Left click        | Sample element                                                  |
-| Mouse scroll            | Change brush size                                               |
+| Alt + Click             | Sample element                                                  |
+| Alt + Mouse scroll      | Change brush size                                               |
 | Ctrl + Mouse scroll     | Change vertical brush size                                      |
 | Shift + Mouse scroll    | Change horizontal brush size                                    |
 | Shift + R               | Horizontal mirror for selected area when pasting stamps         |
