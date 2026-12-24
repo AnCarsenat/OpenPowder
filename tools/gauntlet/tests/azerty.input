@@ -1,0 +1,11 @@
+key Space
+down W
+wait 5
+up W
+key Z
+key D
+key 6
+key 4
+wait 40
+wait 10
+quit

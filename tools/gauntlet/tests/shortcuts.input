@@ -1,0 +1,27 @@
+key W
+key Y
+key E ctrl
+key N
+key U
+key ]
+key ] alt
+key [
+key ] alt
+key D
+key F3
+key H
+key B ctrl
+key G
+key F shift
+key R ctrl
+key W shift
+key Tab
+key ;
+key Insert ctrl
+key Delete
+key =
+key = ctrl
+key I
+key U ctrl
+wait 5
+quit
