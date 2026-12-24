@@ -38,6 +38,7 @@
 #include "gui/interface/Button.h"
 #include "gui/interface/Colour.h"
 #include "gui/interface/Engine.h"
+#include "gui/interface/KeyboardLayout.h"
 
 #include "Config.h"
 #include <cstring>
@@ -1364,6 +1365,8 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 		introText = 50;
 	}
 
+	auto shortcutScan = ui::ShortcutScancode(key, scan);
+
 	if (selectMode != SelectNone)
 	{
 		if (selectMode == PlaceSave)
@@ -1383,7 +1386,7 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 				TranslateSave({  0,  1 });
 				return;
 			}
-			if (scan == SDL_SCANCODE_R && !repeat)
+			if (shortcutScan == SDL_SCANCODE_R && !repeat)
 			{
 				if (ctrl && shift)
 				{
@@ -1407,8 +1410,10 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 
 	if (repeat)
 		return;
+	if (c->ReservedForPlayer2(scan, ctrl))
+		return;
 	bool didKeyShortcut = true;
-	switch(scan)
+	switch (shortcutScan)
 	{
 	case SDL_SCANCODE_GRAVE:
 		c->ShowConsole();
@@ -1486,22 +1491,14 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 			c->AdjustGridSize(1);
 		break;
 	case SDL_SCANCODE_F1:
-		if(!introText)
-			introText = 8047;
-		else
-			introText = 0;
+		ToggleIntroText();
 		break;
 	case SDL_SCANCODE_F11:
 		ui::Engine::Ref().SetFullscreen(!ui::Engine::Ref().GetFullscreen());
 		break;
 	case SDL_SCANCODE_H:
 		if(ctrl)
-		{
-			if(!introText)
-				introText = 8047;
-			else
-				introText = 0;
-		}
+			ToggleIntroText();
 		else
 			showHud = !showHud;
 		break;
@@ -1651,25 +1648,39 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 		}
 	}
 
-	if (shift && showDebug && key == '1')
+	auto digit = ui::NumberRowDigit(scan);
+	if (shift && showDebug && digit == 1)
 	{
 		c->LoadRenderPreset(10);
 	}
-	else if (shift && key == '6')
+	else if (shift && digit == 6)
 	{
 		c->LoadRenderPreset(11);
 	}
-	else if (shift && key == '0')
+	else if (shift && digit == 0)
 	{
 		c->LoadRenderPreset(12);
 	}
-	else if (shift && key == '7')
+	else if (shift && digit == 7)
 	{
 		c->LoadRenderPreset(13);
 	}
-	else if (key >= '0' && key <= '9')
+	else if (digit != -1)
 	{
-		c->LoadRenderPreset(key-'0');
+		c->LoadRenderPreset(digit);
+	}
+}
+
+void GameView::ToggleIntroText()
+{
+	if (!introText)
+	{
+		introTextMessage = IntroText().FromUtf8(); // the keyboard layout may have changed
+		introText = 8047;
+	}
+	else
+	{
+		introText = 0;
 	}
 }
 
@@ -1677,7 +1688,7 @@ void GameView::OnKeyRelease(int key, int scan, bool repeat, bool shift, bool ctr
 {
 	if (repeat)
 		return;
-	if (scan == SDL_SCANCODE_Z)
+	if (ui::ShortcutScancode(key, scan) == SDL_SCANCODE_Z)
 	{
 		if (!zoomCursorFixed && !alt)
 			c->SetZoomEnabled(false);

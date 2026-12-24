@@ -37,6 +37,7 @@ public:
 	void SetForceIntegerScaling(bool forceIntegerScaling);
 	void SetBlurryScaling(bool newBlurryScaling);
 	void SetScale(int scale);
+	void SetShortcutsFollowLayout(bool shortcutsFollowLayout);
 	void SetGraveExitsConsole(bool graveExitsConsole);
 	void SetNativeClipoard(bool nativeClipoard);
 	void SetResizable(bool resizable);

@@ -1,4 +1,5 @@
 #include "Textbox.h"
+#include "KeyboardLayout.h"
 #include "Format.h"
 #include "PowderToySDL.h"
 #include "common/platform/Platform.h"
@@ -310,23 +311,24 @@ void Textbox::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl, 
 
 void Textbox::OnVKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl, bool alt)
 {
+	auto shortcutScan = ShortcutScancode(key, scan);
 	bool changed = false;
-	if (ctrl && scan == SDL_SCANCODE_C && !masked && !repeat)
+	if (ctrl && shortcutScan == SDL_SCANCODE_C && !masked && !repeat)
 	{
 		copySelection();
 		return;
 	}
-	if (ctrl && scan == SDL_SCANCODE_V && !ReadOnly)
+	if (ctrl && shortcutScan == SDL_SCANCODE_V && !ReadOnly)
 	{
 		pasteIntoSelection();
 		return;
 	}
-	if (ctrl && scan == SDL_SCANCODE_X && !masked && !repeat && !ReadOnly)
+	if (ctrl && shortcutScan == SDL_SCANCODE_X && !masked && !repeat && !ReadOnly)
 	{
 		cutSelection();
 		return;
 	}
-	if (ctrl && scan == SDL_SCANCODE_A)
+	if (ctrl && shortcutScan == SDL_SCANCODE_A)
 	{
 		selectAll();
 		return;

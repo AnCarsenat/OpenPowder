@@ -92,6 +92,7 @@ namespace ui
 		DrawLimit drawingFrequencyLimit;
 		Graphics * g;
 		bool GraveExitsConsole;
+		bool ShortcutsFollowLayout = true; // see KeyboardLayout.h
 
 		bool confirmingExit = false;
 

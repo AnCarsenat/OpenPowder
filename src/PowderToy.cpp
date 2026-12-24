@@ -482,6 +482,7 @@ int Main(int argc, char *argv[])
 	auto &engine = ui::Engine::Ref();
 	engine.g = new Graphics();
 	engine.GraveExitsConsole = graveExitsConsole;
+	engine.ShortcutsFollowLayout = prefs.Get("ShortcutsFollowLayout", true);
 	engine.MomentumScroll = momentumScroll;
 	engine.ShowAvatars = showAvatars;
 	engine.Begin();

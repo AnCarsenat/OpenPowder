@@ -1,4 +1,5 @@
 #include "Label.h"
+#include "KeyboardLayout.h"
 #include "Format.h"
 #include "Point.h"
 #include "PowderToySDL.h"
@@ -131,15 +132,16 @@ void Label::OnMouseUp(int x, int y, unsigned button)
 
 void Label::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl, bool alt)
 {
+	auto shortcutScan = ShortcutScancode(key, scan);
 	if (repeat)
 	{
 		return;
 	}
-	if (ctrl && scan == SDL_SCANCODE_C)
+	if (ctrl && shortcutScan == SDL_SCANCODE_C)
 	{
 		copySelection();
 	}
-	if (ctrl && scan == SDL_SCANCODE_A)
+	if (ctrl && shortcutScan == SDL_SCANCODE_A)
 	{
 		selectAll();
 		return;

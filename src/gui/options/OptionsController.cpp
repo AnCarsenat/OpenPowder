@@ -132,6 +132,11 @@ void OptionsController::SetScale(int scale)
 	model->SetScale(scale);
 }
 
+void OptionsController::SetShortcutsFollowLayout(bool shortcutsFollowLayout)
+{
+	model->SetShortcutsFollowLayout(shortcutsFollowLayout);
+}
+
 void OptionsController::SetGraveExitsConsole(bool graveExitsConsole)
 {
 	model->SetGraveExitsConsole(graveExitsConsole);

@@ -40,6 +40,7 @@
 #include "gui/dialogues/InformationMessage.h"
 #include "gui/dialogues/ConfirmPrompt.h"
 #include "gui/interface/Engine.h"
+#include "gui/interface/KeyboardLayout.h"
 
 #include "gui/colourpicker/ColourPickerActivity.h"
 #include "gui/elementsearch/ElementSearchActivity.h"
@@ -608,6 +609,16 @@ bool GameController::TextEditing(String text)
 	return commandInterface->HandleEvent(TextEditingEvent{ text });
 }
 
+bool GameController::ReservedForPlayer2(int scan, bool ctrl)
+{
+	if (!gameModel->GetSimulation()->elementCount[PT_STKM2] || ctrl)
+	{
+		return false;
+	}
+	// These are the positions of the keys, see KeyboardLayout.h.
+	return scan == SDL_SCANCODE_W || scan == SDL_SCANCODE_A || scan == SDL_SCANCODE_S || scan == SDL_SCANCODE_D;
+}
+
 bool GameController::KeyPress(int key, int scan, bool repeat, bool shift, bool ctrl, bool alt)
 {
 	bool ret = commandInterface->HandleEvent(KeyPressEvent{ { key, scan, repeat, shift, ctrl, alt } });
@@ -661,9 +672,9 @@ bool GameController::KeyPress(int key, int scan, bool repeat, bool shift, bool c
 			sim->player2.comm = (int)(sim->player2.comm)|0x04;
 		}
 
-		if (!sim->elementCount[PT_STKM2] || ctrl)
+		if (!ReservedForPlayer2(scan, ctrl))
 		{
-			switch(scan)
+			switch (ui::ShortcutScancode(key, scan))
 			{
 			case SDL_SCANCODE_W:
 				SwitchGravity();

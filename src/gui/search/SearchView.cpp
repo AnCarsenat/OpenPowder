@@ -4,6 +4,7 @@
 #include "client/Client.h"
 #include "client/SaveInfo.h"
 #include "gui/dialogues/InformationMessage.h"
+#include "gui/interface/KeyboardLayout.h"
 #include "gui/interface/SaveButton.h"
 #include "gui/interface/Button.h"
 #include "gui/interface/Label.h"
@@ -697,7 +698,7 @@ void SearchView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctr
 		return;
 	if (key == SDLK_ESCAPE || key == SDLK_AC_BACK)
 		c->Exit();
-	else if ((focusedComponent_ != pageTextbox && focusedComponent_ != searchField) && scan == SDL_SCANCODE_A && ctrl)
+	else if ((focusedComponent_ != pageTextbox && focusedComponent_ != searchField) && ui::ShortcutScancode(key, scan) == SDL_SCANCODE_A && ctrl)
 		c->SelectAllSaves();
 	else if (key == SDLK_LCTRL || key == SDLK_RCTRL)
 		c->InstantOpen(true);
