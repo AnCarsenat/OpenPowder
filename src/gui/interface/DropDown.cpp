@@ -27,10 +27,9 @@ public:
 			tempButton->Appearance = appearance;
 			if (i)
 				tempButton->Appearance.Border = ui::Border(0, 1, 1, 1);
-			auto option = dropDown->options[i].first;
-			tempButton->SetActionCallback({ [this, option] {
+			tempButton->SetActionCallback({ [this, i] {
 				CloseActiveWindow();
-				setOption(option);
+				setOption(int(i));
 				SelfDestruct();
 			} });
 			AddComponent(tempButton);
@@ -42,9 +41,10 @@ public:
 		Graphics * g = GetGraphics();
 		g->DrawFilledRect(RectSized(Position, Size), 0x000000_rgb);
 	}
-	void setOption(String option)
+	void setOption(int index)
 	{
-		dropDown->SetOption(option);
+		dropDown->optionIndex = index;
+		dropDown->TextPosition(dropDown->options[index].first);
 		if (dropDown->actionCallback.change)
 		{
 			dropDown->actionCallback.change();

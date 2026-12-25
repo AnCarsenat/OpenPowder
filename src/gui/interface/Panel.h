@@ -35,6 +35,8 @@ namespace ui
 		 */
 		void AddChild(Component* c);
 
+		void SetParentWindow(Window *window) override;
+
 		// Remove child from component. This DOES NOT free the component from memory.
 		void RemoveChild(Component* c);
 

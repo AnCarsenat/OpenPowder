@@ -1,11 +1,6 @@
 #include "LuaWindow.h"
 #include "LuaScriptInterface.h"
-#include "LuaButton.h"
-#include "LuaLabel.h"
-#include "LuaTextbox.h"
-#include "LuaCheckbox.h"
-#include "LuaSlider.h"
-#include "LuaProgressBar.h"
+#include "LuaComponent.h"
 #include "gui/interface/Window.h"
 #include "gui/interface/Engine.h"
 #include "graphics/Graphics.h"
@@ -87,22 +82,7 @@ LuaWindow::LuaWindow(lua_State *L)
 
 int LuaWindow::addComponent(lua_State *L)
 {
-	void *opaque = nullptr;
-	LuaComponent *luaComponent = nullptr;
-	if ((opaque = Luna<LuaButton>::tryGet(L, 1)))
-		luaComponent = Luna<LuaButton>::get(opaque);
-	else if ((opaque = Luna<LuaLabel>::tryGet(L, 1)))
-		luaComponent = Luna<LuaLabel>::get(opaque);
-	else if ((opaque = Luna<LuaTextbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaTextbox>::get(opaque);
-	else if ((opaque = Luna<LuaCheckbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaCheckbox>::get(opaque);
-	else if ((opaque = Luna<LuaSlider>::tryGet(L, 1)))
-		luaComponent = Luna<LuaSlider>::get(opaque);
-	else if ((opaque = Luna<LuaProgressBar>::tryGet(L, 1)))
-		luaComponent = Luna<LuaProgressBar>::get(opaque);
-	else
-		luaL_typerror(L, 1, "Component");
+	auto *luaComponent = LuaComponent::Check(L, 1);
 	if (luaComponent)
 	{
 		auto ok = grabbedComponents.insert(std::make_pair(luaComponent, LuaSmartRef()));
@@ -120,22 +100,7 @@ int LuaWindow::addComponent(lua_State *L)
 
 int LuaWindow::removeComponent(lua_State *L)
 {
-	void *opaque = nullptr;
-	LuaComponent *luaComponent = nullptr;
-	if ((opaque = Luna<LuaButton>::tryGet(L, 1)))
-		luaComponent = Luna<LuaButton>::get(opaque);
-	else if ((opaque = Luna<LuaLabel>::tryGet(L, 1)))
-		luaComponent = Luna<LuaLabel>::get(opaque);
-	else if ((opaque = Luna<LuaTextbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaTextbox>::get(opaque);
-	else if ((opaque = Luna<LuaCheckbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaCheckbox>::get(opaque);
-	else if ((opaque = Luna<LuaSlider>::tryGet(L, 1)))
-		luaComponent = Luna<LuaSlider>::get(opaque);
-	else if ((opaque = Luna<LuaProgressBar>::tryGet(L, 1)))
-		luaComponent = Luna<LuaProgressBar>::get(opaque);
-	else
-		luaL_typerror(L, 1, "Component");
+	auto *luaComponent = LuaComponent::Check(L, 1);
 	if (luaComponent)
 	{
 		ui::Component *component = luaComponent->GetComponent();

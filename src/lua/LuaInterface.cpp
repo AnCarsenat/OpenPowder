@@ -1,4 +1,5 @@
 #include "LuaScriptInterface.h"
+#include "gui/colourpicker/ColourPickerActivity.h"
 #include "gui/dialogues/ConfirmPrompt.h"
 #include "gui/dialogues/ErrorMessage.h"
 #include "gui/dialogues/InformationMessage.h"
@@ -11,8 +12,11 @@
 #include "gui/interface/Engine.h"
 #include "LuaButton.h"
 #include "LuaCheckbox.h"
+#include "LuaDropdown.h"
 #include "LuaLabel.h"
+#include "LuaList.h"
 #include "LuaLuna.h"
+#include "LuaPanel.h"
 #include "LuaProgressBar.h"
 #include "LuaSDLKeys.h"
 #include "LuaSlider.h"
@@ -99,6 +103,26 @@ static int beginThrowError(lua_State *L)
 			lua_pop(L, 1);
 		}
 	} });
+	return 0;
+}
+
+static int beginColourPicker(lua_State *L)
+{
+	GetLSI()->AssertInterfaceEvent();
+	auto colour = RGBA::Unpack(pixel_rgba(int64_t(luaL_checknumber(L, 1))));
+	luaL_checktype(L, 2, LUA_TFUNCTION);
+	auto cb = std::make_shared<LuaSmartRef>(); // * Bind to main lua state (might be different from L).
+	cb->Assign(L, 2);
+	new ColourPickerActivity(colour, [cb](ui::Colour picked) {
+		auto *lsi = GetLSI();
+		auto L = lsi->L;
+		cb->Push(L);
+		lua_pushnumber(L, uint32_t(picked.Pack()));
+		if (tpt_lua_pcall(L, 1, 0, 0, eventTraitInterface))
+		{
+			lsi->Log(CommandInterface::LogError, LuaGetError());
+		}
+	});
 	return 0;
 }
 
@@ -271,22 +295,7 @@ static int addComponent(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	lsi->AssertInterfaceEvent();
-	void *opaque = nullptr;
-	LuaComponent *luaComponent = nullptr;
-	if ((opaque = Luna<LuaButton>::tryGet(L, 1)))
-		luaComponent = Luna<LuaButton>::get(opaque);
-	else if ((opaque = Luna<LuaLabel>::tryGet(L, 1)))
-		luaComponent = Luna<LuaLabel>::get(opaque);
-	else if ((opaque = Luna<LuaTextbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaTextbox>::get(opaque);
-	else if ((opaque = Luna<LuaCheckbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaCheckbox>::get(opaque);
-	else if ((opaque = Luna<LuaSlider>::tryGet(L, 1)))
-		luaComponent = Luna<LuaSlider>::get(opaque);
-	else if ((opaque = Luna<LuaProgressBar>::tryGet(L, 1)))
-		luaComponent = Luna<LuaProgressBar>::get(opaque);
-	else
-		luaL_typerror(L, 1, "Component");
+	auto *luaComponent = LuaComponent::Check(L, 1);
 	if (lsi->window && luaComponent)
 	{
 		auto ok = lsi->grabbedComponents.insert(std::make_pair(luaComponent, LuaSmartRef()));
@@ -309,22 +318,7 @@ static int removeComponent(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	lsi->AssertInterfaceEvent();
-	void *opaque = nullptr;
-	LuaComponent *luaComponent = nullptr;
-	if ((opaque = Luna<LuaButton>::tryGet(L, 1)))
-		luaComponent = Luna<LuaButton>::get(opaque);
-	else if ((opaque = Luna<LuaLabel>::tryGet(L, 1)))
-		luaComponent = Luna<LuaLabel>::get(opaque);
-	else if ((opaque = Luna<LuaTextbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaTextbox>::get(opaque);
-	else if ((opaque = Luna<LuaCheckbox>::tryGet(L, 1)))
-		luaComponent = Luna<LuaCheckbox>::get(opaque);
-	else if ((opaque = Luna<LuaSlider>::tryGet(L, 1)))
-		luaComponent = Luna<LuaSlider>::get(opaque);
-	else if ((opaque = Luna<LuaProgressBar>::tryGet(L, 1)))
-		luaComponent = Luna<LuaProgressBar>::get(opaque);
-	else
-		luaL_typerror(L, 1, "Component");
+	auto *luaComponent = LuaComponent::Check(L, 1);
 	if(lsi->window && luaComponent)
 	{
 		lsi->RemoveComponent(luaComponent);
@@ -510,6 +504,7 @@ void LuaInterface::Open(lua_State *L)
 		LFUNC(beginInput),
 		LFUNC(beginMessageBox),
 		LFUNC(beginConfirm),
+		LFUNC(beginColourPicker),
 		LFUNC(beginThrowError),
 		LFUNC(activeMenu),
 		LFUNC(menuEnabled),
@@ -543,4 +538,7 @@ void LuaInterface::Open(lua_State *L)
 	Luna<LuaCheckbox   >::Register(L);
 	Luna<LuaSlider     >::Register(L);
 	Luna<LuaProgressBar>::Register(L);
+	Luna<LuaDropdown   >::Register(L);
+	Luna<LuaList       >::Register(L);
+	Luna<LuaPanel      >::Register(L);
 }

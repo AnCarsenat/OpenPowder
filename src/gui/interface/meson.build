@@ -11,6 +11,7 @@ gui_files += files(
 	'Engine.cpp',
 	'KeyboardLayout.cpp',
 	'Label.cpp',
+	'ListBox.cpp',
 	'Panel.cpp',
 	'ProgressBar.cpp',
 	'ScrollPanel.cpp',

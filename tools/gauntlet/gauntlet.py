@@ -329,6 +329,10 @@ class Gauntlet:
             for name, job in jobs.items():
                 expect(name, job.result()[0], ["Data: the data in this save is damaged", "data got nil", fine])
 
+    def check_window_parts(self):
+        """drop-down, list and panel in windows of scripts"""
+        self.expect("window_parts", "part ")
+
     def check_script_buttons(self):
         """buttons of scripts do not cover each other"""
         self.expect("script_buttons", ("pos", "click", "parts"))
@@ -429,7 +433,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods mod_shortcuts mod_data script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods mod_shortcuts mod_data window_parts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()
