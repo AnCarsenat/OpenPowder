@@ -1,0 +1,12 @@
+wait 20
+move 604 120
+wait 3
+mdown 1
+mup 1
+wait 5
+move 604 150
+wait 3
+mdown 1
+mup 1
+wait 5
+quit

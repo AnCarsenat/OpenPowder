@@ -1,0 +1,10 @@
+pos, 1, covered, 613, 97
+pos, 1, hidden, 597, 97
+pos, 1, decorated, 613, 65
+pos, 1, elsewhere, 300, 97
+pos, 5, covered, 597, 113
+pos, 5, hidden, 597, 97
+pos, 5, decorated, 613, 65
+pos, 5, elsewhere, 300, 97
+click covered
+parts, 69
