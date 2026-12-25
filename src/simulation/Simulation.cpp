@@ -2360,20 +2360,21 @@ SimulationImpl::Neighbourhood SimulationImpl::GetNeighbourhood(int i) const
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
 	Neighbourhood n;
-	auto j = 0;
-	for (auto nx=-1; nx<2; nx++)
+	auto above = pmap[y - 1];
+	auto beside = pmap[y];
+	auto below = pmap[y + 1];
+	n.surround[0] = above[x - 1];
+	n.surround[1] = beside[x - 1];
+	n.surround[2] = below[x - 1];
+	n.surround[3] = above[x];
+	n.surround[4] = below[x];
+	n.surround[5] = above[x + 1];
+	n.surround[6] = beside[x + 1];
+	n.surround[7] = below[x + 1];
+	for (auto j = 0; j < 8; j++)
 	{
-		for (auto ny=-1; ny<2; ny++)
-		{
-			if (nx||ny)
-			{
-				auto r = pmap[y+ny][x+nx];
-				n.surround[j] = r;
-				j++;
-				n.surround_space += (!TYP(r)); // count empty space
-				n.nt += (TYP(r)!=t); // count empty space and particles of different type
-			}
-		}
+		n.surround_space += (!TYP(n.surround[j])); // count empty space
+		n.nt += (TYP(n.surround[j])!=t); // count empty space and particles of different type
 	}
 	if (!(elements[t].Properties & TYPE_SOLID) && (elements[t].Gravity || elements[t].NewtonianGravity))
 	{
