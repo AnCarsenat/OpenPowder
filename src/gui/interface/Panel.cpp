@@ -30,6 +30,15 @@ void Panel::AddChild(Component* c)
 	c->MouseDownInside = false;
 }
 
+void Panel::SetParentWindow(Window *window)
+{
+	Component::SetParentWindow(window);
+	for (auto *child : children)
+	{
+		child->SetParentWindow(window);
+	}
+}
+
 int Panel::GetChildCount()
 {
 	return children.size();
@@ -48,8 +57,10 @@ void Panel::RemoveChild(Component* c)
 		{
 			//remove child from parent. Does not free memory
 			children.erase(children.begin() + i);
-			if (this->GetParentWindow()->IsFocused(c))
+			if (this->GetParentWindow() && this->GetParentWindow()->IsFocused(c))
 				this->GetParentWindow()->FocusComponent(nullptr);
+			c->_parent = nullptr;
+			c->SetParentWindow(nullptr);
 			break;
 		}
 	}

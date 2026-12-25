@@ -1,0 +1,15 @@
+part dropdown 1 one 4
+part list nil nil 40
+part panel 396
+part twice The component is somewhere else already
+part nested A panel cannot be in another panel
+part wrong false false false false
+part dropdown true 3 same
+part list true 1 item 1
+part list true 35 item 35
+part box 1 true true
+part set 35 item 35 3 same
+part removed 396 nil nil
+part box 20 true true
+part dropped
+part colour FF336699

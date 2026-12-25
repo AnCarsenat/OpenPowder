@@ -20,6 +20,7 @@ namespace ui
 	private:
 		Window* parentstate_;
 		Panel* _parent;
+		friend class Panel;
 	protected:
 		bool drawn;
 		ui::Point textPosition;
@@ -60,7 +61,7 @@ namespace ui
 		/* See the parent of this component.
 		 * If new_parent is NULL, this component will have no parent. (THIS DOES NOT delete THE COMPONENT. See XComponent::RemoveChild)
 		 */
-		void SetParentWindow(Window* window);
+		virtual void SetParentWindow(Window* window);
 		void SetParent(Panel* new_parent);
 
 		//Get the parent component.

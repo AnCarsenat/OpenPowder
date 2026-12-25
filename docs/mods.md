@@ -77,3 +77,18 @@ itself was reloaded.
 
 Someone who opens the save without the mod keeps the data when saving again in OpenPowder. The official game ignores it,
 and it is lost when the world is saved there. Stamps, copying and undo leave the data alone.
+
+## Parts for windows
+
+These go into windows like buttons do, and have `position`, `size` and `visible` as well.
+
+| Component | Functions |
+|---|---|
+| `ui.dropdown(x, y, width, height, options)` | `options([list])`, `selected([number])`, `action(function(sender, number, text))` |
+| `ui.list(x, y, width, height, items)`, which scrolls | `items([list])`, `selected([number])` with 0 for none, `action(function(sender, number, text))` |
+| `ui.panel(x, y, width, height)`, which scrolls what is in it | `addComponent(component)`, `removeComponent(component)`, `innerHeight([minimum])` |
+
+`selected()` returns the number and the text, or nothing. A drop-down is as tall as all of its options, so use a list if there
+are more than about 20.
+
+`ui.beginColourPicker(colour, function(colour))` lets the user pick a colour. Colours are `0xAARRGGBB`.
