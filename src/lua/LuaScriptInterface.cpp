@@ -6,6 +6,7 @@
 #include "gui/game/GameController.h"
 #include "gui/game/GameModel.h"
 #include "gui/game/GameView.h"
+#include "gui/interface/Component.h"
 #include "gui/interface/Engine.h"
 #include "gui/interface/Window.h"
 #include "LuaBit.h"
@@ -530,7 +531,74 @@ void CommandInterface::OnTick()
 	auto *lsi = static_cast<LuaScriptInterface *>(this);
 	LuaMisc::Tick(lsi->L);
 	LuaHttp::Tick(lsi->L);
+	lsi->drawnColumnButtons.clear();
 	HandleEvent(TickEvent{});
+	lsi->MoveCoveredButtons();
+}
+
+// The column on the right has little room between the options and the element sections, and scripts choose a place
+// there without knowing about each other. Some draw their buttons themselves. A button component that is partly
+// behind one of those is moved out of the column, to the nearest place that is free.
+void LuaScriptInterface::MoveCoveredButtons()
+{
+	if (drawnColumnButtons.empty())
+	{
+		return;
+	}
+	auto getRect = [](ui::Component *component) {
+		return RectSized(component->Position, component->Size);
+	};
+	std::vector<ui::Component *> covered;
+	for (auto &[ luaComponent, ref ] : grabbedComponents)
+	{
+		auto *component = luaComponent->GetComponent();
+		if (!component->Visible || component->Position.X < XRES || !IsColumnButtonSize(component->Size))
+		{
+			continue;
+		}
+		for (auto &drawn : drawnColumnButtons)
+		{
+			auto offset = drawn.pos - component->Position;
+			// In the same place it is probably the script decorating its own button.
+			auto same = std::abs(offset.X) <= 2 && std::abs(offset.Y) <= 2;
+			if (!same && (getRect(component) & drawn))
+			{
+				covered.push_back(component);
+				break;
+			}
+		}
+	}
+	std::sort(covered.begin(), covered.end(), [](auto *lhs, auto *rhs) {
+		return lhs->Position.Y < rhs->Position.Y;
+	});
+	for (auto *component : covered)
+	{
+		component->BlocksDrawing = true; // there was nothing to draw on where it was
+		auto isFree = [&](Rect<int> rect) {
+			// This includes invisible ones, they may be shown later.
+			return std::none_of(grabbedComponents.begin(), grabbedComponents.end(), [&](auto &other) {
+				auto *otherComponent = other.first->GetComponent();
+				return otherComponent != component && (getRect(otherComponent) & rect);
+			});
+		};
+		auto step = component->Size.Y + 1;
+		for (auto distance = 0; distance < YRES; distance += step)
+		{
+			auto below = component->Position + Vec2{ 0, distance };
+			auto above = component->Position - Vec2{ 0, distance };
+			below.X = above.X = XRES - component->Size.X;
+			if (below.Y + component->Size.Y <= YRES && isFree(RectSized(below, component->Size)))
+			{
+				component->Position = below;
+				break;
+			}
+			if (above.Y >= 0 && isFree(RectSized(above, component->Size)))
+			{
+				component->Position = above;
+				break;
+			}
+		}
+	}
 }
 
 int CommandInterface::Command(String command)

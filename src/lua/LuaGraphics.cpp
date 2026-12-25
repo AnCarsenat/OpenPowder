@@ -176,6 +176,11 @@ static int drawRect(lua_State *L)
 	if (a<0) a = 0;
 	else if (a>255) a = 255;
 
+	auto *lsi = GetLSI();
+	if (!(lsi->eventTraits & eventTraitSimGraphics) && x >= XRES && lsi->IsColumnButtonSize({ width, height }))
+	{
+		lsi->drawnColumnButtons.push_back(RectSized(Vec2{ x, y }, Vec2{ width, height }));
+	}
 	std::visit([x, y, width, height, r, g, b, a](auto p) {
 		if (a == 255)
 		{

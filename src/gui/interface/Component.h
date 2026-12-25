@@ -42,6 +42,7 @@ namespace ui
 		Point Size;
 		bool Enabled;
 		bool Visible;
+		bool BlocksDrawing = false; // clicking it does not also draw in the simulation behind it
 		bool DoesTextInput;
 		bool MouseInside;
 		bool MouseDownInside;

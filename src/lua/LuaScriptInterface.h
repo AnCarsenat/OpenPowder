@@ -3,6 +3,7 @@
 #include "LuaSmartRef.h"
 #include "CommandInterface.h"
 #include "gui/game/GameControllerEvents.h"
+#include "common/Vec2.h"
 #include "graphics/Pixel.h"
 #include "simulation/StructProperty.h"
 #include "simulation/ElementDefs.h"
@@ -151,6 +152,14 @@ public:
 	int luaHookTimeout;
 
 	std::map<LuaComponent *, LuaSmartRef> grabbedComponents; // must come after luaState
+
+	// Buttons that scripts draw themselves in the column on the right, since the last tick.
+	std::vector<Rect<int>> drawnColumnButtons;
+	static bool IsColumnButtonSize(Vec2<int> size)
+	{
+		return size.X >= 13 && size.X <= 18 && size.Y >= 13 && size.Y <= 18;
+	}
+	void MoveCoveredButtons();
 
 	LuaScriptInterface(GameController *newGameController, GameModel *newGameModel);
 	~LuaScriptInterface();

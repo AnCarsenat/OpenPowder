@@ -1183,6 +1183,14 @@ void GameView::OnMouseDown(int x, int y, unsigned button)
 	{
 		button = SDL_BUTTON_MIDDLE;
 	}
+	for (unsigned i = 0; i < GetComponentCount(); i++)
+	{
+		auto *component = GetComponent(i);
+		if (component->BlocksDrawing && component->Visible && RectSized(component->Position, component->Size).Contains(currentMouse))
+		{
+			return;
+		}
+	}
 	if  (!(zoomEnabled && !zoomCursorFixed))
 	{
 		if (selectMode != SelectNone)

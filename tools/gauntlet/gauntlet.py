@@ -264,6 +264,10 @@ class Gauntlet:
         """reloading a simulation that started empty clears it"""
         self.expect("reload", "parts=")
 
+    def check_script_buttons(self):
+        """buttons of scripts do not cover each other"""
+        self.expect("script_buttons", ("pos", "click", "parts"))
+
     def check_fixes(self):
         """bugs of the official game that are fixed here"""
         self.expect("fixes", ("ctype", "sign", "close"))
@@ -355,7 +359,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload fixes physics_fixes saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload script_buttons fixes physics_fixes saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()
