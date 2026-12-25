@@ -9,6 +9,7 @@
 #include "AccessProperty.h"
 #include "CoordStack.h"
 #include "common/tpt-rand.h"
+#include "common/VisitedMap.h"
 #include "gravity/Gravity.h"
 #include "graphics/RendererFrame.h"
 #include "Element.h"
@@ -216,6 +217,7 @@ public:
 	float customGravityY = 0;
 	int legacy_enable = 0;
 	int water_equal_test = 0;
+	bool physicsFixes = false; // off means exactly like the official game
 	int pretty_powder = 0;
 	int sandcolour_frame = 0;
 	int deco_space = DECOSPACE_SRGB;
@@ -264,6 +266,10 @@ public:
 	bool FloodFillPmapCheck(int x, int y, int type) const;
 	int flood_prop(int x, int y, const AccessProperty &changeProperty);
 	bool flood_water(int x, int y, int i);
+	void LevelLiquids();
+	VisitedMap flooded, calmLiquid, restingLiquid; // empty until they are needed
+	std::vector<Vec2<int>> calmPixels, liquidSurface, toFlood; // only used by LevelLiquids
+	void SetGravityMass(int x, int y, float mass); // adds to what is there with physicsFixes
 	int FloodINST(int x, int y);
 	void detach(int i);
 	bool part_change_type(int i, int x, int y, int t);

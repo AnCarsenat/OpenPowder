@@ -110,6 +110,12 @@ static int update(UPDATE_FUNC_ARGS)
 						neighbor.temp = 440.f;
 						continue;
 					}
+					if (sim->physicsFixes && hydrogenationFactor >= 10 && burnTimer < 1000)
+					{
+						// used up, what is left is hydroxide, which dissolves
+						sim->kill_part(i);
+						return 1;
+					}
 					if (hydrogenationFactor + carbonationFactor >= 10)
 					{
 						continue;
@@ -233,6 +239,11 @@ static int update(UPDATE_FUNC_ARGS)
 		burnTimer = 1024;
 	if (burnTimer == 1000)
 	{
+		if (sim->physicsFixes && hydrogenationFactor >= 10 && carbonationFactor < 3)
+		{
+			sim->kill_part(i); // otherwise it would cool down to fresh LITH
+			return 1;
+		}
 		burnTimer = 0;
 		sim->part_change_type(i, x, y, PT_LAVA);
 		if (carbonationFactor < 3)

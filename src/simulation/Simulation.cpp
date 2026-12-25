@@ -39,6 +39,8 @@ namespace
 		bool TransitionPhase(int i, const Neighbourhood &neighbourhood);
 
 		void UpdateParticles(int start, int end) final override;
+		template<bool collectEffects>
+		void UpdateParticlesImpl(int start, int end);
 	};
 }
 
@@ -494,6 +496,7 @@ void Simulation::SaveSimOptions(GameSave &gameSave)
 	gameSave.edgeMode = edgeMode;
 	gameSave.legacyEnable = legacy_enable;
 	gameSave.waterEEnabled = water_equal_test;
+	gameSave.physicsFixes = physicsFixes;
 	gameSave.gravityEnable = bool(grav);
 	gameSave.aheatEnable = aheat_enable;
 }
@@ -690,6 +693,12 @@ int Simulation::FloodINST(int x, int y)
 	return created_something;
 }
 
+void Simulation::SetGravityMass(int x, int y, float mass)
+{
+	auto &cell = gravIn.mass[Vec2{ x, y } / CELL];
+	cell = physicsFixes ? cell + mass : mass;
+}
+
 bool Simulation::flood_water(int x, int y, int i)
 {
 	int x1, x2, originalX = x, originalY = y;
@@ -697,10 +706,8 @@ bool Simulation::flood_water(int x, int y, int i)
 	if (!r)
 		return false;
 
-	// Bitmap for checking where we've already looked
-	auto bitmapPtr = std::unique_ptr<char[]>(new char[xres * yres]);
-	char *bitmap = bitmapPtr.get();
-	std::fill(&bitmap[0], &bitmap[0] + xres * yres, 0);
+	// Remember where we've already looked
+	flooded.Start(Vec2{ xres, yres });
 
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
@@ -716,13 +723,13 @@ bool Simulation::flood_water(int x, int y, int i)
 			x1 = x2 = x;
 			while (x1 >= CELL)
 			{
-				if (elements[TYP(pmap[y][x1 - 1])].Falldown != 2 || bitmap[(y * xres) + x1 - 1])
+				if (elements[TYP(pmap[y][x1 - 1])].Falldown != 2 || flooded.Contains(x1 - 1, y))
 					break;
 				x1--;
 			}
 			while (x2 < xres-CELL)
 			{
-				if (elements[TYP(pmap[y][x2 + 1])].Falldown != 2 || bitmap[(y * xres) + x2 + 1])
+				if (elements[TYP(pmap[y][x2 + 1])].Falldown != 2 || flooded.Contains(x2 + 1, y))
 					break;
 				x2++;
 			}
@@ -742,15 +749,15 @@ bool Simulation::flood_water(int x, int y, int i)
 					return true;
 				}
 
-				bitmap[(y * xres) + x] = 1;
+				flooded.Add(x, y);
 			}
 			if (y >= CELL + 1)
 				for (int x = x1; x <= x2; x++)
-					if (elements[TYP(pmap[y - 1][x])].Falldown == 2 && !bitmap[((y - 1) * xres) + x])
+					if (elements[TYP(pmap[y - 1][x])].Falldown == 2 && !flooded.Contains(x, y - 1))
 						cs.push(x, y - 1);
 			if (y < yres - CELL - 1)
 				for (int x = x1; x <= x2; x++)
-					if (elements[TYP(pmap[y + 1][x])].Falldown == 2 && !bitmap[((y + 1) * xres) + x])
+					if (elements[TYP(pmap[y + 1][x])].Falldown == 2 && !flooded.Contains(x, y + 1))
 						cs.push(x, y + 1);
 		} while (cs.getSize() > 0);
 	}
@@ -2320,11 +2327,30 @@ SimulationImpl::Neighbourhood SimulationImpl::GetNeighbourhood(int i) const
 
 void SimulationImpl::UpdateParticles(int start, int end)
 {
+	if (air->collectEffects)
+	{
+		UpdateParticlesImpl<true>(start, end);
+	}
+	else
+	{
+		UpdateParticlesImpl<false>(start, end);
+	}
+}
+
+// This is a template parameter because if it was checked at run time, the compiler would round
+// differently with -ffast-math, and simulations would diverge from those run by the official game.
+template<bool collectEffects>
+void SimulationImpl::UpdateParticlesImpl(int start, int end)
+{
 	//the main particle loop function, goes over all particles.
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
-	for (auto i = start; i < end && i < parts.active; i++)
+	// Particles that come first get the free places, so with the same order in each frame, everything drifts.
+	auto backwards = collectEffects && start == 0 && end >= parts.active && frameCount % 2;
+	auto count = std::min(end, parts.active) - start;
+	for (auto n = 0; backwards ? n < count : (start + n < end && start + n < parts.active); n++)
 	{
+		auto i = backwards ? count - 1 - n : start + n;
 		auto t = parts[i].type;
 		if (!t)
 		{
@@ -2367,8 +2393,19 @@ void SimulationImpl::UpdateParticles(int start, int end)
 			set_emap(x/CELL, y/CELL);
 
 		//adding to velocity from the particle's velocity
-		vx[y/CELL][x/CELL] = vx[y/CELL][x/CELL]*elements[t].AirLoss + elements[t].AirDrag*parts[i].vx;
-		vy[y/CELL][x/CELL] = vy[y/CELL][x/CELL]*elements[t].AirLoss + elements[t].AirDrag*parts[i].vy;
+		if constexpr (collectEffects)
+		{
+			auto &effect = air->effects[y/CELL][x/CELL];
+			effect.loss *= elements[t].AirLoss;
+			effect.dragX += elements[t].AirDrag*parts[i].vx;
+			effect.dragY += elements[t].AirDrag*parts[i].vy;
+			effect.count += 1;
+		}
+		else
+		{
+			vx[y/CELL][x/CELL] = vx[y/CELL][x/CELL]*elements[t].AirLoss + elements[t].AirDrag*parts[i].vx;
+			vy[y/CELL][x/CELL] = vy[y/CELL][x/CELL]*elements[t].AirLoss + elements[t].AirDrag*parts[i].vy;
+		}
 
 		if (elements[t].HotAir)
 		{
@@ -2392,8 +2429,16 @@ void SimulationImpl::UpdateParticles(int start, int end)
 			parts[i].vy *= elements[t].Loss;
 		}
 		//particle gets velocity from the vx and vy maps
-		parts[i].vx += elements[t].Advection*vx[y/CELL][x/CELL] + neighbourhood.pGravX;
-		parts[i].vy += elements[t].Advection*vy[y/CELL][x/CELL] + neighbourhood.pGravY;
+		if constexpr (collectEffects)
+		{
+			parts[i].vx += elements[t].Advection*air->frameVx[y/CELL][x/CELL] + neighbourhood.pGravX;
+			parts[i].vy += elements[t].Advection*air->frameVy[y/CELL][x/CELL] + neighbourhood.pGravY;
+		}
+		else
+		{
+			parts[i].vx += elements[t].Advection*vx[y/CELL][x/CELL] + neighbourhood.pGravX;
+			parts[i].vy += elements[t].Advection*vy[y/CELL][x/CELL] + neighbourhood.pGravY;
+		}
 
 
 		if (elements[t].Diffusion)//the random diffusion that gasses have
@@ -3158,7 +3203,8 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 	else
 	{
 		// Checking stagnant is cool, but then it doesn't update when you change it later.
-		if (water_equal_test && elements[t].Falldown == 2 && rng.chance(1, 200))
+		// With physicsFixes, LevelLiquids does this.
+		if (water_equal_test && elements[t].Falldown == 2 && !physicsFixes && rng.chance(1, 200))
 		{
 			if (flood_water(x, y, i))
 				return;
@@ -3938,11 +3984,21 @@ void Simulation::BeforeSim(bool willUpdate)
 
 		// particle update happens right after this function (called separately)
 	}
+
+	if (willUpdate)
+	{
+		air->BeginParticles();
+		if (physicsFixes && water_equal_test)
+		{
+			LevelLiquids();
+		}
+	}
 }
 
 void Simulation::AfterSim()
 {
 	debug_mostRecentlyUpdated = -1;
+	air->EndParticles();
 
 	if (emp_trigger_count)
 	{

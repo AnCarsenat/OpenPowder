@@ -109,6 +109,10 @@ static int update(UPDATE_FUNC_ARGS)
 				parts[ID(r)].life = 0;
 				parts[ID(r)].ctype = 0;
 				sim->kill_part(i);
+				if (sim->physicsFixes)
+				{
+					return 1; // it is gone, so it cannot react with other neighbours
+				}
 				break;
 			case PT_DEUT:
 				if(parts[ID(r)].life < 6000)

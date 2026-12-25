@@ -55,6 +55,10 @@ static int update(UPDATE_FUNC_ARGS)
 		curlen = parts[i].tmp;
 	else
 		curlen = 10;
+	if (sim->physicsFixes && parts[i].tmp > 0)
+	{
+		curlen -= 1; // the range is one more than this
+	}
 	for (auto rx = -1; rx <= 1; rx++)
 	{
 		for (auto ry = -1; ry <= 1; ry++)

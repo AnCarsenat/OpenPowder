@@ -32,6 +32,11 @@ void OptionsController::SetNewtonianGravity(bool state)
 	model->SetNewtonianGravity(state);
 }
 
+void OptionsController::SetPhysicsFixes(bool state)
+{
+	model->SetPhysicsFixes(state);
+}
+
 void OptionsController::SetWaterEqualisation(bool state)
 {
 	model->SetWaterEqualisation(state);

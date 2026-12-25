@@ -69,7 +69,7 @@ static int update(UPDATE_FUNC_ARGS)
 		sim->kill_part(i);
 		return 1;
 	}
-	sim->gravIn.mass[Vec2{ x, y } / CELL] = 0.2f * parts[i].tmp;
+	sim->SetGravityMass(x, y, 0.2f * parts[i].tmp);
 	return 0;
 }
 
