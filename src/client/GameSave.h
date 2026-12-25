@@ -102,6 +102,7 @@ public:
 
 	//Simulation Options
 	bool waterEEnabled = false;
+	bool physicsFixes = false; // unknown to the official game, which ignores it
 	bool legacyEnable = false;
 	bool gravityEnable = false;
 	bool aheatEnable = false;

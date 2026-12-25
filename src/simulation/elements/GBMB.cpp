@@ -71,11 +71,11 @@ static int update(UPDATE_FUNC_ARGS)
 	}
 	if (parts[i].life > 20)
 	{
-		sim->gravIn.mass[Vec2{ x, y } / CELL] = 20;
+		sim->SetGravityMass(x, y, 20);
 	}
 	else if (parts[i].life >= 1)
 	{
-		sim->gravIn.mass[Vec2{ x, y } / CELL] = -80;
+		sim->SetGravityMass(x, y, -80);
 	}
 	return 0;
 }

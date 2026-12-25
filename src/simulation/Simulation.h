@@ -216,6 +216,7 @@ public:
 	float customGravityY = 0;
 	int legacy_enable = 0;
 	int water_equal_test = 0;
+	bool physicsFixes = false; // off means exactly like the official game
 	int pretty_powder = 0;
 	int sandcolour_frame = 0;
 	int deco_space = DECOSPACE_SRGB;
@@ -264,6 +265,11 @@ public:
 	bool FloodFillPmapCheck(int x, int y, int type) const;
 	int flood_prop(int x, int y, const AccessProperty &changeProperty);
 	bool flood_water(int x, int y, int i);
+	std::vector<char> noAir; // pixels that have liquid, or a gap that it has left and air has not reached
+	std::vector<Vec2<int>> liquidPixels; // those pixels in the last frame
+	void FillLiquidGaps();
+	bool IsLiquidExposed(int x, int y) const; // to air, not to a gap that is about to be filled
+	void SetGravityMass(int x, int y, float mass); // adds to what is there with physicsFixes
 	int FloodINST(int x, int y);
 	void detach(int i);
 	bool part_change_type(int i, int x, int y, int t);

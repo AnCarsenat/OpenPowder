@@ -1,0 +1,13 @@
+fix ELEC reacts once, option off: H2=2
+fix FRAY range, option off: pushed=2
+fix GRVT adds up, option off: mass=10
+fix LITH is used up, option off: gone=false
+fix siphon flows, bell keeps its air, option off: tube full=false, bell flooded=false
+fix connected tanks level out, option off: level=true
+fix ELEC reacts once, option on: H2=1
+fix FRAY range, option on: pushed=1
+fix GRVT adds up, option on: mass=20
+fix LITH is used up, option on: gone=true
+fix siphon flows, bell keeps its air, option on: tube full=true, bell flooded=false
+fix connected tanks level out, option on: level=true
+fix done

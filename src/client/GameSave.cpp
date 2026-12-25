@@ -643,6 +643,7 @@ void GameSave::readOPS(const std::vector<char> &data)
 	copyIfBool(b, "gravityEnable", gravityEnable);
 	copyIfBool(b, "aheat_enable", aheatEnable);
 	copyIfBool(b, "waterEEnabled", waterEEnabled);
+	copyIfBool(b, "physicsFixes", physicsFixes);
 	copyIfBool(b, "paused", paused);
 	copyIfInt32(b, "gravityMode", gravityMode);
 	copyIfFloat(b, "customGravityX", customGravityX);
@@ -2596,6 +2597,10 @@ std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 	{
 		b["vorticityCoeff"] = double(vorticityCoeff);
 		RESTRICTVERSION(100, 0);
+	}
+	if (physicsFixes)
+	{
+		b["physicsFixes"] = true;
 	}
 	b["convectionMode"] = convectionMode;
 	b["edgeMode"] = edgeMode;

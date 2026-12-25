@@ -20,6 +20,7 @@ subdir('gravity')
 powder_files += files(
 	'AccessPropertyParse.cpp',
 	'Editing.cpp',
+	'Suction.cpp',
 	'SimTool.cpp',
 	'ToolClasses.cpp',
 	'Snapshot.cpp',

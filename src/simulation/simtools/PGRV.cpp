@@ -1,4 +1,5 @@
 #include "simulation/ToolCommon.h"
+#include <algorithm>
 
 static int perform(SimTool *tool, Simulation * sim, Particle * cpart, int x, int y, int brushX, int brushY, float strength);
 
@@ -13,6 +14,8 @@ void SimTool::Tool_PGRV()
 
 static int perform(SimTool *tool, Simulation * sim, Particle * cpart, int x, int y, int brushX, int brushY, float strength)
 {
-	sim->gravIn.mass[Vec2{ x, y } / CELL] = strength * 5.0f;
+	auto &mass = sim->gravIn.mass[Vec2{ x, y } / CELL];
+	auto wanted = strength * 5.0f;
+	mass = sim->physicsFixes ? std::max(mass, wanted) : wanted; // don't weaken what is there
 	return 1;
 }

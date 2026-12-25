@@ -66,6 +66,7 @@ static float vorticityBmap(const Simulation & sm, int y, int x)
 
 void Air::Clear()
 {
+	collectEffects = false;
 	std::fill(&sim.pv[0][0], &sim.pv[0][0]+MAX_NCELL, edgePressure);
 	std::fill(&sim.vx[0][0], &sim.vx[0][0]+MAX_NCELL, edgeVelocityX);
 	std::fill(&sim.vy[0][0], &sim.vy[0][0]+MAX_NCELL, edgeVelocityY);
@@ -616,4 +617,42 @@ Air::Air(Simulation & simulation):
 	std::fill(&ohv   [0][0], &ohv   [0][0] + MAX_NCELL, 0.0f);
 	std::fill(&sim.pv[0][0], &sim.pv[0][0] + MAX_NCELL, 0.0f);
 	std::fill(&opv   [0][0], &opv   [0][0] + MAX_NCELL, 0.0f);
+}
+
+void Air::BeginParticles()
+{
+	collectEffects = sim.physicsFixes;
+	if (!collectEffects)
+	{
+		return;
+	}
+	std::copy(&sim.vx[0][0], &sim.vx[0][0] + MAX_NCELL, &frameVx[0][0]);
+	std::copy(&sim.vy[0][0], &sim.vy[0][0] + MAX_NCELL, &frameVy[0][0]);
+	std::fill(&effects[0][0], &effects[0][0] + MAX_NCELL, ParticleEffect{});
+}
+
+void Air::EndParticles()
+{
+	if (!collectEffects)
+	{
+		return;
+	}
+	collectEffects = false;
+	for (auto p : sim.cells.OriginRect())
+	{
+		auto &effect = effects[p.Y][p.X];
+		if (!effect.count)
+		{
+			continue;
+		}
+		// One after the other, the drag of each particle would be reduced by the loss of all later ones.
+		// Reduce all of them by the average of that.
+		auto dragFactor = 1.0f;
+		if (auto lossEach = std::pow(effect.loss, 1.0f / effect.count); lossEach < 0.9999f)
+		{
+			dragFactor = (1.0f - effect.loss) / (effect.count * (1.0f - lossEach));
+		}
+		sim.vx[p.Y][p.X] = sim.vx[p.Y][p.X] * effect.loss + effect.dragX * dragFactor;
+		sim.vy[p.Y][p.X] = sim.vy[p.Y][p.X] * effect.loss + effect.dragY * dragFactor;
+	}
 }

@@ -1324,6 +1324,19 @@ static int edgeVelocity(lua_State *L)
 	return 0;
 }
 
+static int physicsFixes(lua_State *L)
+{
+	auto *lsi = GetLSI();
+	if (lua_gettop(L) == 0)
+	{
+		lua_pushboolean(L, lsi->sim->physicsFixes);
+		return 1;
+	}
+	luaL_checktype(L, 1, LUA_TBOOLEAN);
+	lsi->sim->physicsFixes = lua_toboolean(L, 1);
+	return 0;
+}
+
 static int vorticityCoeff(lua_State *L)
 {
 	auto *lsi = GetLSI();
@@ -2102,6 +2115,7 @@ void LuaSimulation::Open(lua_State *L)
 		LFUNC(edgePressure),
 		LFUNC(edgeVelocity),
 		LFUNC(vorticityCoeff),
+		LFUNC(physicsFixes),
 		LFUNC(convectionMode),
 		LFUNC(elementCount),
 		LFUNC(canMove),

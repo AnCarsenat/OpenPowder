@@ -27,6 +27,23 @@ public:
 	unsigned char bmap_blockair[MAX_YCELLS][MAX_XCELLS];
 	unsigned char bmap_blockairh[MAX_YCELLS][MAX_XCELLS];
 	float kernel[9];
+
+	// With Simulation::physicsFixes, particles see the velocity that the air had when the frame began,
+	// and change it together when it ends. Otherwise each one sees what those with a lower ID did, which
+	// blows things to where these are, usually the top left.
+	struct ParticleEffect
+	{
+		float loss = 1.0f;
+		float dragX = 0.0f;
+		float dragY = 0.0f;
+		int count = 0;
+	};
+	bool collectEffects = false;
+	float frameVx[MAX_YCELLS][MAX_XCELLS];
+	float frameVy[MAX_YCELLS][MAX_XCELLS];
+	ParticleEffect effects[MAX_YCELLS][MAX_XCELLS];
+	void BeginParticles();
+	void EndParticles();
 	void make_kernel(void);
 	static float vorticity(const RenderableSimulation & sm, int y, int x);
 	void update_airh(void);

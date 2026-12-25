@@ -107,7 +107,7 @@ class Gauntlet:
 
     # --- running the game
 
-    def run(self, name, game, lua, script="wait 100000\n", files={}, prefs={}, timeout=100, cores=None, **env):
+    def run(self, name, game, lua, script="wait 100000\n", files={}, prefs={}, timeout=100, cores=None, arguments=(), **env):
         folder = self.work / "runs" / name
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
@@ -127,7 +127,7 @@ class Gauntlet:
             **{k: str(v) for k, v in env.items()},
         }
         try:
-            r = subprocess.run([game, f"ddir:{folder}", "disable-network"], cwd=folder, env=environment, timeout=timeout,
+            r = subprocess.run([game, f"ddir:{folder}", "disable-network", *arguments], cwd=folder, env=environment, timeout=timeout,
                 preexec_fn=(lambda: os.sched_setaffinity(0, cores)) if cores else None,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         except subprocess.TimeoutExpired:
@@ -241,6 +241,16 @@ class Gauntlet:
         """bugs of the official game that are fixed here"""
         self.expect("fixes", ("ctype", "sign", "close"))
 
+    def check_physics_fixes(self):
+        """what the option Physics fixes changes, and that it is stored in saves"""
+        self.expect("physics_fixes", "fix ")
+        out, folder = self.run("physics-save", self.game, "physics_save.lua")
+        stamp = next(folder.glob("stamps/*.stm"))
+        for label, game, wanted in ("this game", self.game, "fixes=true parts=1"), ("official game", self.reference, "fixes=nil parts=1"):
+            out, _ = self.run("physics-open-" + label.split()[0], game, "physics_save.lua", files={"saved.stm": stamp}, arguments=("open", "saved.stm"), T_OPEN=1)
+            if wanted not in out:
+                raise Failed(f"{label} opened the save with {out}, not {wanted}")
+
     def check_saves(self):
         """saves go both ways between this and the official game"""
         (a, fa), (b, fb) = self.pair("save-write", "save_write.lua")
@@ -275,6 +285,7 @@ class Gauntlet:
         """the same with array bounds checked"""
         self.large("bounds", self.sanitized, 40)
         self.expect("grow", "size=", self.sanitized)
+        self.expect("physics_fixes", "fix ", self.sanitized)
 
     def check_speed(self):
         """not more than 15% slower than the official game, nor 25% more memory"""
@@ -299,7 +310,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow fixes saves large_world resize bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow fixes physics_fixes saves large_world resize bounds".split()
 
     def step(self, name, function):
         start = time.time()
@@ -337,7 +348,7 @@ def main():
     parser.add_argument("--loop", action="store_true", help="after a failure wait for a change and run again, until everything passes")
     parser.add_argument("--only", help="checks to run, comma separated")
     parser.add_argument("--list", action="store_true", help="list the checks")
-    parser.add_argument("--accept", action="store_true", help="store what azerty, zoom, grow, and fixes print now as the expected result; review the difference before committing it")
+    parser.add_argument("--accept", action="store_true", help="store what azerty, zoom, grow, fixes, and physics_fixes print now as the expected result; review the difference before committing it")
     parser.add_argument("--base", default="origin/master", help="branch to compare whitespace with")
     parser.add_argument("--work", default=ROOT / "build-gauntlet", help="folder for builds and results")
     parser.add_argument("--meson", default=os.environ.get("MESON", "meson"), help="how to run meson")

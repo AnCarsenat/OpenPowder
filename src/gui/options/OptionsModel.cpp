@@ -55,6 +55,18 @@ void OptionsModel::SetNewtonianGravity(bool state)
 	notifySettingsChanged();
 }
 
+bool OptionsModel::GetPhysicsFixes()
+{
+	return sim->physicsFixes;
+}
+
+void OptionsModel::SetPhysicsFixes(bool state)
+{
+	GlobalPrefs::Ref().Set("Simulation.PhysicsFixes", state); // for new simulations
+	sim->physicsFixes = state;
+	notifySettingsChanged();
+}
+
 bool OptionsModel::GetWaterEqualisation()
 {
 	return sim->water_equal_test?true:false;

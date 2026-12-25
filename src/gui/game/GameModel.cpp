@@ -852,6 +852,7 @@ void GameModel::SaveToSimParameters(const GameSave &saveData)
 	sim->edgeMode = saveData.edgeMode;
 	sim->legacy_enable = saveData.legacyEnable;
 	sim->water_equal_test = saveData.waterEEnabled;
+	sim->physicsFixes = saveData.physicsFixes;
 	sim->aheat_enable = saveData.aheatEnable;
 	sim->EnableNewtonianGravity(saveData.gravityEnable);
 	sim->frameCount = saveData.frameCount;
@@ -1258,6 +1259,7 @@ void GameModel::ClearSimulation()
 	sim->air->airMode = AIR_ON;
 	sim->legacy_enable = false;
 	sim->water_equal_test = false;
+	sim->physicsFixes = GlobalPrefs::Ref().Get("Simulation.PhysicsFixes", false);
 	sim->SetEdgeMode(edgeMode);
 	sim->air->ambientAirTemp = ambientAirTemp;
 	sim->air->edgePressure = edgePressure;
