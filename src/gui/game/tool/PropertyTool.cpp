@@ -14,6 +14,36 @@
 #include "Format.h"
 #include <SDL.h>
 
+// Splits "vx 3" into the property and "3". There is no property if the text does not begin with the name of one
+// that is followed by a space.
+static std::pair<std::optional<int>, String> SplitProperty(String text)
+{
+	while (text.BeginsWith(" "))
+	{
+		text = text.Substr(1);
+	}
+	if (auto split = text.SplitBy(' '))
+	{
+		auto name = split.Before().ToLower().ToUtf8();
+		for (auto &alias : Particle::GetPropertyAliases())
+		{
+			if (name == alias.from)
+			{
+				name = alias.to;
+			}
+		}
+		auto &properties = Particle::GetProperties();
+		for (int i = 0; i < int(properties.size()); i++)
+		{
+			if (properties[i].Name == name)
+			{
+				return { i, split.After() };
+			}
+		}
+	}
+	return { std::nullopt, text };
+}
+
 class PropertyWindow: public ui::Window
 {
 	void HandlePropertyChange();
@@ -68,7 +98,7 @@ sim(sim_)
 		property->AddOption(std::pair<String, int>(properties[i].Name.FromAscii(), i));
 	}
 
-	textField = new ui::Textbox(ui::Point(8, 46), ui::Point(Size.X-16, 16), "", "[value]");
+	textField = new ui::Textbox(ui::Point(8, 46), ui::Point(Size.X-16, 16), "", "[value], or such as vx 3; life 5");
 	textField->Appearance.HorizontalAlign = ui::Appearance::AlignLeft;
 	textField->Appearance.VerticalAlign = ui::Appearance::AlignMiddle;
 	textField->SetActionCallback({ [this]() {
@@ -89,7 +119,7 @@ sim(sim_)
 		textField->SetText(valueString);
 	}
 
-	FocusComponent(textField);
+	textField->TabFocus(); // selects the old value, so that typing replaces it
 	Update();
 
 	MakeActiveWindow();
@@ -102,8 +132,8 @@ std::optional<std::pair<int, String>> PropertyWindow::TakePropertyFrom(const Sim
 	{
 		return std::nullopt;
 	}
-	auto value = toolConfiguration->changeProperty.Get(sim, *i);
-	auto &prop = Particle::GetProperties()[toolConfiguration->changeProperty.propertyIndex];
+	auto value = toolConfiguration->changeProperties[0].Get(sim, *i);
+	auto &prop = Particle::GetProperties()[toolConfiguration->changeProperties[0].propertyIndex];
 	String valueString;
 	if (prop.Name == "temp")
 	{
@@ -115,7 +145,7 @@ std::optional<std::pair<int, String>> PropertyWindow::TakePropertyFrom(const Sim
 	{
 		valueString = prop.ToString(value);
 	}
-	return std::pair{ toolConfiguration->changeProperty.propertyIndex, valueString };
+	return std::pair{ toolConfiguration->changeProperties[0].propertyIndex, valueString };
 }
 
 void PropertyWindow::HandlePropertyChange()
@@ -127,12 +157,38 @@ void PropertyWindow::HandlePropertyChange()
 void PropertyWindow::Update()
 {
 	configuration.reset();
+	if (auto [ propertyIndex, rest ] = SplitProperty(textField->GetText()); propertyIndex)
+	{
+		property->SetOption(*propertyIndex);
+		textField->SetText(rest);
+	}
+	auto trim = [](String text) {
+		while (text.EndsWith(" "))
+		{
+			text = text.Substr(0, text.size() - 1);
+		}
+		return text;
+	};
 	try
 	{
-		configuration = PropertyTool::Configuration{
-			AccessProperty::Parse(property->GetOption().second, textField->GetText(), GameController::Ref().GetTemperatureScale()),
-			textField->GetText(),
-		};
+		PropertyTool::Configuration newConfiguration;
+		newConfiguration.propertyValueStr = textField->GetText();
+		// The first value is for the property above, others begin with the name of theirs.
+		std::optional<int> propertyIndex = property->GetOption().second;
+		for (auto part : newConfiguration.propertyValueStr.PartitionBy(';', true))
+		{
+			if (!propertyIndex)
+			{
+				if (!trim(part).size())
+				{
+					continue; // nothing after the semicolon yet
+				}
+				std::tie(propertyIndex, part) = SplitProperty(part);
+			}
+			newConfiguration.changeProperties.push_back(AccessProperty::Parse(propertyIndex.value_or(-1), trim(part), GameController::Ref().GetTemperatureScale()));
+			propertyIndex = std::nullopt;
+		}
+		configuration = newConfiguration;
 	}
 	catch (const AccessProperty::ParseError &ex)
 	{
@@ -149,7 +205,7 @@ void PropertyTool::SetConfiguration(std::optional<Configuration> newConfiguratio
 	{
 		auto &prefs = GlobalPrefs::Ref();
 		Prefs::DeferWrite dw(prefs);
-		prefs.Set("Prop.Type", configuration->changeProperty.propertyIndex);
+		prefs.Set("Prop.Type", configuration->changeProperties[0].propertyIndex);
 		prefs.Set("Prop.Value", configuration->propertyValueStr);
 	}
 }
@@ -201,7 +257,13 @@ void PropertyTool::SetProperty(Simulation *sim, ui::Point position)
 		i = sim->photons[position.Y][position.X];
 	if(!i)
 		return;
-	configuration->changeProperty.Set(sim, ID(i));
+	for (auto &changeProperty : configuration->changeProperties)
+	{
+		if (sim->parts[ID(i)].type) // setting the type can remove it
+		{
+			changeProperty.Set(sim, ID(i));
+		}
+	}
 }
 
 void PropertyTool::Draw(Simulation *sim, Brush const &cBrush, ui::Point position)
@@ -292,7 +354,7 @@ void PropertyTool::DrawRect(Simulation *sim, Brush const &cBrush, ui::Point posi
 void PropertyTool::DrawFill(Simulation *sim, Brush const &cBrush, ui::Point position)
 {
 	if (configuration)
-		sim->flood_prop(position.X, position.Y, configuration->changeProperty);
+		sim->flood_prop(position.X, position.Y, configuration->changeProperties);
 }
 
 void PropertyTool::Select(int toolSelection)

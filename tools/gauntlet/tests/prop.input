@@ -1,0 +1,94 @@
+wait 10
+key [
+key [
+key [
+key [
+key [
+key [
+key P ctrl
+wait 5
+text vx
+wait 2
+text  3
+wait 2
+key Return
+wait 5
+move 300 200
+wait 2
+mdown 1
+mup 1
+wait 5
+key P ctrl
+wait 5
+text 7
+wait 2
+key Return
+wait 5
+move 300 200
+wait 2
+mdown 1
+mup 1
+wait 5
+key P ctrl
+wait 5
+text life 5; vy 2;ctype watr
+wait 2
+key Return
+wait 5
+move 300 200
+wait 2
+mdown 1
+mup 1
+wait 5
+key P ctrl
+wait 5
+text PAVG0 9 ;
+wait 2
+key Return
+wait 5
+move 300 200
+wait 2
+mdown 1
+mup 1
+wait 5
+key P ctrl
+wait 5
+text temp 100C; vx 1
+wait 2
+key Return
+wait 5
+move 300 200
+wait 2
+mod ctrl shift
+mdown 1
+mup 1
+mod none
+wait 5
+key P ctrl
+wait 5
+text vx 4; bogus 5
+wait 2
+key Return
+wait 5
+move 300 200
+wait 2
+mdown 1
+mup 1
+wait 5
+key Escape
+wait 5
+key Escape
+wait 5
+key P ctrl
+wait 5
+text type none; life 5
+wait 2
+key Return
+wait 5
+move 300 200
+wait 2
+mdown 1
+mup 1
+wait 5
+wait 5
+quit

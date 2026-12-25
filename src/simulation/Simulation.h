@@ -18,6 +18,7 @@
 #include "SimulationSettings.h"
 #include <cstring>
 #include <cstddef>
+#include <span>
 #include <vector>
 #include <array>
 #include <memory>
@@ -313,7 +314,7 @@ public:
 	void create_gain_photon(int pp);
 	void kill_part(int i);
 	bool FloodFillPmapCheck(int x, int y, int type) const;
-	int flood_prop(int x, int y, const AccessProperty &changeProperty);
+	int flood_prop(int x, int y, std::span<const AccessProperty> changeProperties);
 	bool flood_water(int x, int y, int i);
 	void LevelLiquids();
 	VisitedMap flooded, calmLiquid, restingLiquid; // empty until they are needed

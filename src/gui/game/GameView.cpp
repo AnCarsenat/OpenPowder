@@ -2983,7 +2983,7 @@ std::optional<FindingElement> GameView::FindingElementCandidate() const
 		auto configuration = static_cast<PropertyTool *>(active)->GetConfiguration();
 		if (configuration)
 		{
-			return FindingElement{ properties[configuration->changeProperty.propertyIndex], configuration->changeProperty.propertyValue };
+			return FindingElement{ properties[configuration->changeProperties[0].propertyIndex], configuration->changeProperties[0].propertyValue };
 		}
 	}
 	return std::nullopt;
