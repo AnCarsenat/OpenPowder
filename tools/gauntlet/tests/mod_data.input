@@ -59,6 +59,20 @@ wait 15
 key Return
 wait 5
 key N
+key G
+move 60 416
+wait 2
+mdown 1
+mup 1
+wait 10
+text big
+wait 5
+key Return
+wait 15
+key Return
+wait 5
+wait 30
+key G
 key C
 wait 5
 key Q

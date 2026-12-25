@@ -71,7 +71,8 @@ end)
 ```
 
 The first function is called when the user saves the world, locally or online, and returns what to keep: a table, string,
-number or boolean, up to 1 MB, or `nil` for nothing. Tables can contain the same. The second function is called with a
+number or boolean, or `nil` for nothing. Tables can contain the same, but not themselves. There is no limit for a mod. A whole
+save can have 200 MB before it is compressed, as in the official game. The second function is called with a
 copy of that when a save is opened or reloaded, with `nil` if there is nothing in it for this mod, and after the mod
 itself was reloaded.
 

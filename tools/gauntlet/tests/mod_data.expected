@@ -12,10 +12,13 @@ data error Not saved: cannot store a function
 data bad false
 data loop true
 data got {12=inf,list={1=1.5,2=-2,3=a\0b,4={no=false,yes=true}},visits=3}
-data error Not saved: tables are nested too deep, or contain themselves
+data error Not saved: a table contains itself
 data loop false
 data none true
 data got nil
 data none false
+data big true
+data got {rows=#300000:100000,same={1=0.33333333333333,2=0.33333333333333},text=#5000000789}
+data big false
 data clear
 data got nil
