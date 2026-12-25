@@ -6,9 +6,9 @@ struct RenderableSimulation;
 
 class Air
 {
-	template<int xcells, int ycells>
+	template<int constantXCells, int constantYCells>
 	void update_airh_impl();
-	template<int xcells, int ycells>
+	template<int constantXCells, int constantYCells>
 	void update_air_impl();
 
 public:

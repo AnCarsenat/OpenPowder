@@ -25,6 +25,7 @@ constexpr int NPART  = XRES * YRES;
 constexpr Vec2<int> MAXCELLS = Vec2(255, 160);
 static_assert(MAXCELLS.X <= 255 && MAXCELLS.Y <= 255);
 constexpr Vec2<int> MAXRES = MAXCELLS * CELL;
+constexpr Rect<int> WORLD_SIZES = RectBetween(CELLS, MAXCELLS); // in cells
 
 constexpr int MAX_XCELLS = MAXCELLS.X;
 constexpr int MAX_YCELLS = MAXCELLS.Y;

@@ -199,7 +199,7 @@ void SignWindow::DoMouseMove(int x, int y, int dx, int dy) {
 	else
 	{
 		ui::Point pos = tool->gameModel.AdjustZoomCoords(ui::Point(x, y));
-		if(pos.X < sim->xres && pos.Y < sim->yres)
+		if (sim->InBounds(pos.X, pos.Y))
 		{
 			movingSign->x = pos.X;
 			movingSign->y = pos.Y;

@@ -1030,6 +1030,7 @@ void Simulation::clear_sim(void)
 	emp_decor = 0;
 	emp_trigger_count = 0;
 	signs.clear();
+	origin = { 0, 0 };
 	memset(bmap, 0, sizeof(bmap));
 	memset(emap, 0, sizeof(emap));
 	parts.Reset();
@@ -1077,7 +1078,7 @@ void Simulation::clear_sim(void)
 
 void Simulation::SetWorldSize(Vec2<int> newCells)
 {
-	assert(newCells == CELLS || newCells == MAXCELLS); // Air depends on this
+	assert(WORLD_SIZES.Contains(newCells));
 	if (cells == newCells)
 	{
 		return;

@@ -58,6 +58,7 @@ enum KeyAction
 	keyActionViewRight,
 	keyActionViewUp,
 	keyActionViewDown,
+	keyActionFitWorld,
 	keyActionZoomWindow,
 	keyActionHud,
 	keyActionDebugHud,

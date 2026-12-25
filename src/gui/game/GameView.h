@@ -6,6 +6,7 @@
 #include "simulation/Sample.h"
 #include "graphics/FindingElement.h"
 #include "graphics/RendererFrame.h"
+#include <limits>
 #include <ctime>
 #include <deque>
 #include <memory>
@@ -54,7 +55,10 @@ private:
 	bool panning = false; // dragging the view with the mouse
 	bool panMoved = false; // if not, it was only a click
 	ui::Point panPoint{ 0, 0 };
-	std::unique_ptr<Graphics> worldGraphics;
+	std::unique_ptr<Graphics> worldGraphics; // the part of the world that is visible, and what is around it
+	Vec2<int> viewOrigin = { 0, 0 }; // position of the top left corner of worldGraphics in the world
+	void PrepareWorldGraphics(const RendererFrame &frame);
+	void DrawWorld(Graphics *g) const;
 	int zoomWindowScan = 0; // the key that opened the zoom window, releasing it closes the window
 	bool mouseInZoom;
 	bool drawSnap;
@@ -130,6 +134,7 @@ private:
 	ui::Point drawPoint2;
 
 	SelectMode selectMode;
+	static constexpr auto noPoint = Vec2<int>{ std::numeric_limits<int>::min(), 0 }; // any other point may be outside of the world
 	ui::Point selectPoint1;
 	ui::Point selectPoint2;
 
@@ -276,7 +281,8 @@ public:
 	void SkipIntroText();
 	void ToggleIntroText();
 	void CameraChanged();
-	void DrawWorld(Graphics *g, const pixel *world, int stride) const; // draw the visible part of world
+	void WorldChanged(Vec2<int> shift); // after the simulation changed size and its contents moved
+	void DrawFrame(Graphics *g, const RendererFrame &frame); // draw the visible part of the world
 	void DoKeyAction(KeyAction action, int scan);
 	void AdjustToolSize(int delta, bool logarithmic);
 	pixel GetPixelUnderMouse() const;

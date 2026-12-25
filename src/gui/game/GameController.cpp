@@ -68,6 +68,7 @@
 #include "gui/tags/TagsView.h"
 
 #include "Config.h"
+#include "Misc.h"
 #include <SDL.h>
 #include <iostream>
 
@@ -257,6 +258,7 @@ void GameController::PlaceSave(ui::Point position)
 	if (placeSave)
 	{
 		HistorySnapshot();
+		position += GrowWorld(RectSized(position * CELL, placeSave->blockSize * CELL)) / CELL;
 		gameModel->GetSimulation()->Load(placeSave, !gameView->ShiftBehaviour(), position);
 		gameModel->SetPaused(placeSave->paused | gameModel->GetPaused());
 		Client::Ref().MergeStampAuthorInfo(placeSave->authors);
@@ -381,7 +383,7 @@ void GameController::SetCamera(double scale, Vec2<double> origin)
 
 ui::Point GameController::NormaliseBlockCoord(ui::Point point)
 {
-	return (point/CELL)*CELL;
+	return ui::Point(floorDiv(point.X, CELL).first, floorDiv(point.Y, CELL).first) * CELL;
 }
 
 void GameController::DrawRect(int toolSelection, ui::Point point1, ui::Point point2)
@@ -392,6 +394,9 @@ void GameController::DrawRect(int toolSelection, ui::Point point1, ui::Point poi
 	Brush &cBrush = gameModel->GetBrush();
 	if (!activeTool)
 		return;
+	auto shift = GrowWorldForTool(toolSelection, point1, point2);
+	point1 += shift;
+	point2 += shift;
 	activeTool->Strength = 1.0f;
 	activeTool->DrawRect(sim, cBrush, point1, point2);
 }
@@ -404,6 +409,9 @@ void GameController::DrawLine(int toolSelection, ui::Point point1, ui::Point poi
 	Brush &cBrush = gameModel->GetBrush();
 	if (!activeTool)
 		return;
+	auto shift = GrowWorldForTool(toolSelection, point1, point2);
+	point1 += shift;
+	point2 += shift;
 	activeTool->Strength = 1.0f;
 	activeTool->DrawLine(sim, cBrush, point1, point2, false);
 }
@@ -416,6 +424,10 @@ void GameController::DrawFill(int toolSelection, ui::Point point)
 	Brush &cBrush = gameModel->GetBrush();
 	if (!activeTool)
 		return;
+	if (!sim->InBounds(point.X, point.Y))
+	{
+		return;
+	}
 	activeTool->Strength = 1.0f;
 	activeTool->DrawFill(sim, cBrush, point);
 }
@@ -430,6 +442,10 @@ void GameController::DrawPoints(int toolSelection, ui::Point oldPos, ui::Point n
 	{
 		return;
 	}
+
+	auto shift = GrowWorldForTool(toolSelection, newPos, newPos);
+	oldPos += shift;
+	newPos += shift;
 
 	activeTool->Strength = gameModel->GetToolStrength();
 	// This is a joke, the game mvc has to go >_>
@@ -537,7 +553,8 @@ void GameController::CutRegion(ui::Point point1, ui::Point point2)
 {
 	CopyRegion(point1, point2);
 	HistorySnapshot();
-	gameModel->GetSimulation()->clear_area(point1.X, point1.Y, point2.X-point1.X, point2.Y-point1.Y);
+	auto area = SaneSaveRect(*gameModel->GetSimulation(), point1, point2);
+	gameModel->GetSimulation()->clear_area(area.pos.X, area.pos.Y, area.size.X - 1, area.size.Y - 1);
 }
 
 bool GameController::MouseMove(int x, int y, int dx, int dy)
@@ -917,12 +934,7 @@ void GameController::Update()
 
 	auto &sd = SimulationData::CRef();
 	ui::Point pos = gameView->GetMousePosition();
-	if (auto &camera = gameModel->GetCamera(); camera.GetWorld() != gameModel->GetSimulation()->res)
-	{
-		// undoing and loading saves may change the size too
-		camera.SetWorld(gameModel->GetSimulation()->res);
-		gameView->CameraChanged();
-	}
+	SyncWorld(); // undoing and loading saves may change the size too
 	gameModel->GetRendererSettings().mousePos = PointTranslate(pos);
 	if (pos.X < XRES && pos.Y < YRES)
 		gameView->SetSample(gameModel->GetSimulation()->GetSample(PointTranslate(pos).X, PointTranslate(pos).Y));
@@ -1452,26 +1464,39 @@ void GameController::OpenRenderOptions()
 
 bool GameController::CheckUploadSize()
 {
-	if (gameModel->GetSimulation()->cells == CELLS)
+	auto *sim = gameModel->GetSimulation();
+	if (sim->cells != CELLS)
+	{
+		FitWorld();
+	}
+	if (sim->cells == CELLS)
 	{
 		return true;
 	}
 	new ErrorMessage("Cannot upload", String::Build(
-		"The server only accepts simulations of the standard size, ", XRES, " by ", YRES, ".\n\n"
-		"To upload this simulation, set the world size to standard in the settings, which keeps only the top left part. "
-		"To keep all of it, save it to your hard drive instead."
+		"The server only accepts simulations of the standard size, ", XRES, " by ", YRES, ". The contents of this one need ", sim->xres, " by ", sim->yres, ".\n\n"
+		"Upload a smaller part of it, or save it to your hard drive instead."
 	));
 	return false;
 }
 
-void GameController::SetWorldSize(Vec2<int> cells)
+void GameController::SyncWorld()
 {
 	auto *sim = gameModel->GetSimulation();
-	if (sim->cells == cells)
+	auto &camera = gameModel->GetCamera();
+	if (camera.GetWorld() == sim->res && worldOrigin == sim->origin)
 	{
 		return;
 	}
-	HistorySnapshot();
+	auto shift = (sim->origin - worldOrigin) * CELL;
+	worldOrigin = sim->origin;
+	camera.SetWorld(sim->res, shift);
+	gameView->WorldChanged(shift);
+}
+
+void GameController::ResizeWorld(Vec2<int> cells, Vec2<int> shift)
+{
+	auto *sim = gameModel->GetSimulation();
 	gameView->PauseRendererThread();
 	auto edgeMode = sim->edgeMode;
 	if (edgeMode == EDGE_SOLID)
@@ -1479,12 +1504,102 @@ void GameController::SetWorldSize(Vec2<int> cells)
 		// Solid edges are walls; without this, the current ones would end up inside a larger world.
 		sim->SetEdgeMode(EDGE_VOID);
 	}
-	auto gameSave = sim->Save(true, sim->res.OriginRect());
-	gameModel->SetWorldSize(cells);
-	sim->Load(gameSave.get(), true, { 0, 0 });
+	sim->ResizeWorld(cells, shift);
 	sim->SetEdgeMode(edgeMode);
-	gameModel->GetCamera().SetWorld(sim->res);
-	gameView->CameraChanged();
+	gameModel->GetRenderer()->ClearAccumulation();
+	SyncWorld();
+}
+
+void GameController::SetWorldSize(Vec2<int> cells)
+{
+	if (gameModel->GetSimulation()->cells == cells)
+	{
+		return;
+	}
+	HistorySnapshot();
+	ResizeWorld(cells, { 0, 0 });
+}
+
+void GameController::FitWorld()
+{
+	auto *sim = gameModel->GetSimulation();
+	if (sim->cells == CELLS)
+	{
+		return;
+	}
+	HistorySnapshot();
+	auto edgeMode = sim->edgeMode;
+	if (edgeMode == EDGE_SOLID)
+	{
+		sim->SetEdgeMode(EDGE_VOID); // these walls are not contents
+	}
+	auto contents = sim->GetContentCells();
+	sim->SetEdgeMode(edgeMode);
+	if (!contents)
+	{
+		contents = RectSized(sim->origin, Vec2{ 1, 1 });
+	}
+	// Edges destroy or stop what touches them, so leave some space.
+	contents = contents.Inset(-1) & sim->cells.OriginRect();
+	auto newCells = Vec2{ std::max(contents.size.X, CELLS.X), std::max(contents.size.Y, CELLS.Y) };
+	// Of all places that have all of the contents, take the one nearest to where the world began.
+	auto newOrigin = Vec2{
+		std::clamp(sim->origin.X, contents.pos.X + contents.size.X - newCells.X, contents.pos.X),
+		std::clamp(sim->origin.Y, contents.pos.Y + contents.size.Y - newCells.Y, contents.pos.Y),
+	};
+	if (newCells != sim->cells)
+	{
+		ResizeWorld(newCells, Vec2{ 0, 0 } - newOrigin);
+		gameModel->Log(String::Build("World size is now ", sim->xres, " by ", sim->yres), false);
+	}
+}
+
+Vec2<int> GameController::GrowWorld(Rect<int> area)
+{
+	constexpr auto step = 16; // cells
+	auto *sim = gameModel->GetSimulation();
+	if (GameModel::GetWorldSizeMode() != worldSizeAutomatic || (area & sim->res.OriginRect()) == area)
+	{
+		return { 0, 0 };
+	}
+	auto growAxis = [](int first, int last, int size, int maxSize) {
+		auto room = maxSize - size;
+		// One cell more than needed because edges destroy or stop what touches them.
+		auto before = first < 0 ? ceilDiv(1 - floorDiv(first, CELL).first, step).first * step : 0;
+		auto after = last >= size * CELL ? ceilDiv(last / CELL + 2 - size, step).first * step : 0;
+		before = std::min(before, room);
+		after = std::min(after, room - before);
+		return std::pair{ before, size + before + after };
+	};
+	auto end = area.pos + area.size - Vec2{ 1, 1 };
+	auto [ left, width ] = growAxis(area.pos.X, end.X, sim->xcells, MAX_XCELLS);
+	auto [ top, height ] = growAxis(area.pos.Y, end.Y, sim->ycells, MAX_YCELLS);
+	auto newCells = Vec2{ width, height };
+	if (newCells == sim->cells)
+	{
+		return { 0, 0 };
+	}
+	ResizeWorld(newCells, { left, top });
+	return Vec2{ left, top } * CELL;
+}
+
+Vec2<int> GameController::GrowWorldForTool(int toolSelection, ui::Point point1, ui::Point point2)
+{
+	auto *sim = gameModel->GetSimulation();
+	auto &identifier = gameModel->GetActiveTool(toolSelection)->Identifier;
+	auto builds = (identifier.Contains("_PT_") && identifier != "DEFAULT_PT_NONE") ||
+	              (identifier.Contains("_WL_") && identifier != "DEFAULT_WL_ERASE" && identifier != "DEFAULT_WL_ERASEA");
+	// A brush that only sticks out does not count, this is common when building along the edges.
+	if (!builds || sim->replaceModeFlags || (sim->InBounds(point1.X, point1.Y) && sim->InBounds(point2.X, point2.Y)))
+	{
+		return { 0, 0 };
+	}
+	auto area = RectBetween(
+		Vec2{ std::min(point1.X, point2.X), std::min(point1.Y, point2.Y) },
+		Vec2{ std::max(point1.X, point2.X), std::max(point1.Y, point2.Y) }
+	);
+	auto radius = gameModel->GetBrush().GetRadius();
+	return GrowWorld(RectSized(area.pos - radius, area.size + radius * 2));
 }
 
 void GameController::OpenSaveWindow()

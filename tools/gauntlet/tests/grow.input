@@ -1,0 +1,49 @@
+wait 10
+key F1
+move 306 192
+wait 3
+wheel -1
+wait 3
+wheel -1
+wait 3
+wheel -1
+wait 3
+move 100 100
+mdown 3
+mup 3
+wait 3
+mdown 1
+mup 1
+wait 3
+mdown 1
+move 60 60
+wait 3
+mup 1
+wait 3
+move 500 330
+mdown 1
+mup 1
+wait 3
+move 610 380
+mdown 1
+mup 1
+wait 3
+key z ctrl
+wait 5
+key Home ctrl
+wait 5
+key z ctrl
+wait 5
+key z ctrl
+wait 5
+key z ctrl
+wait 5
+key z ctrl
+wait 5
+key z ctrl
+wait 5
+key Home ctrl
+wait 5
+key Home
+wait 5
+quit

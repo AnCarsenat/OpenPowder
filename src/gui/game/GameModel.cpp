@@ -1240,9 +1240,16 @@ void GameModel::SetWorldSize(Vec2<int> cells)
 	ren->ClearAccumulation();
 }
 
+WorldSizeMode GameModel::GetWorldSizeMode()
+{
+	auto &prefs = GlobalPrefs::Ref();
+	auto defaultMode = prefs.Get("Simulation.LargeWorld", false) ? worldSizeLarge : worldSizeAutomatic; // older setting
+	return prefs.Get("Simulation.WorldSize", worldSizeMax, defaultMode);
+}
+
 void GameModel::ClearSimulation()
 {
-	SetWorldSize(GlobalPrefs::Ref().Get("Simulation.LargeWorld", false) ? MAXCELLS : CELLS);
+	SetWorldSize(GetWorldSizeMode() == worldSizeLarge ? MAXCELLS : CELLS);
 
 	//Load defaults
 	sim->gravityMode = GRAV_VERTICAL;

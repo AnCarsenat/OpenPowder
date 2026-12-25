@@ -29,7 +29,7 @@ public:
 	void SetEdgeVelocityY(float edgeVelocityY);
 	void SetVorticityCoeff(float vorticityCoeff);
 	void SetConvectionMode(int convMode);
-	void SetLargeWorld(bool largeWorld);
+	void SetWorldSizeMode(int mode);
 	void SetEdgeMode(int edgeMode);
 	void SetTemperatureScale(TempScale temperatureScale);
 	void SetThreadedRendering(bool newThreadedRendering);

@@ -115,7 +115,7 @@ jobs:
           path: build-gauntlet/reference-*
           key: reference-${{ runner.os }}-24.04-${{ hashFiles('tools/gauntlet/reference_commit', 'tools/gauntlet/gauntlet.py') }}
       # Not speed: other people's jobs run on the same computer.
-      - run: python3 tools/gauntlet/gauntlet.py --jobs 4 --only source,simulation,gravity,pixels,shortcuts,azerty,zoom,saves,large_world,resize,bounds
+      - run: python3 tools/gauntlet/gauntlet.py --jobs 4 --only source,simulation,gravity,pixels,shortcuts,azerty,zoom,grow,saves,large_world,resize,bounds
       - if: failure()
         uses: actions/upload-artifact@v6
         with:

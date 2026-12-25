@@ -43,6 +43,8 @@ struct SnapshotDelta
 
 	SingleDiff<int> XCells;
 	SingleDiff<int> YCells;
+	SingleDiff<int> XOrigin;
+	SingleDiff<int> YOrigin;
 
 	HunkVector<float> AirPressure;
 	HunkVector<float> AirVelocityX;

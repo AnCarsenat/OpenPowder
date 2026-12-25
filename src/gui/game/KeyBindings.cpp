@@ -81,6 +81,7 @@ namespace
 			{ "ViewRight"            , "Move view right"                 , keyContextGame , { Ctrl(Key(SDL_SCANCODE_RIGHT)) } },
 			{ "ViewUp"               , "Move view up"                    , keyContextGame , { Ctrl(Key(SDL_SCANCODE_UP)) } },
 			{ "ViewDown"             , "Move view down"                  , keyContextGame , { Ctrl(Key(SDL_SCANCODE_DOWN)) } },
+			{ "FitWorld"             , "Fit world to contents"           , keyContextGame , { Ctrl(Key(SDL_SCANCODE_HOME)) } },
 			{ "ZoomWindow"           , "Zoom window"                     , keyContextGame , { Key(SDL_SCANCODE_Z) } },
 			{ "Hud"                  , "Toggle HUD"                      , keyContextGame , { Key(SDL_SCANCODE_H) } },
 			{ "DebugHud"             , "Toggle debug mode"               , keyContextGame , { Key(SDL_SCANCODE_D), Key(SDL_SCANCODE_F3) } },

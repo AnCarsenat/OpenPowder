@@ -3,6 +3,7 @@
 #include "KeyBindingsView.h"
 #include "OptionsController.h"
 #include "OptionsModel.h"
+#include "gui/game/GameModel.h"
 #include "common/clipboard/Clipboard.h"
 #include "common/platform/Platform.h"
 #include "graphics/Graphics.h"
@@ -306,13 +307,14 @@ OptionsView::OptionsView() : ui::Window(ui::Point(-1, -1), ui::Point(320, 340))
 		}
 	});
 	worldSize = addDropDown("World size", {
-		{ "Standard", 0 },
-		{ "Large", 1 },
+		{ "Automatic", worldSizeAutomatic },
+		{ "Standard", worldSizeStandard },
+		{ "Large", worldSizeLarge },
 	}, [this] {
-		c->SetLargeWorld(worldSize->GetOption().second);
+		c->SetWorldSizeMode(worldSize->GetOption().second);
 	});
 	currentY -= 4;
-	addLabel(0, String::Build("Standard is ", XRES, " by ", YRES, ", large is ", MAX_XRES, " by ", MAX_YRES, " and cannot be uploaded"));
+	addLabel(0, String::Build("Automatic grows from ", XRES, " by ", YRES, " to at most ", MAX_XRES, " by ", MAX_YRES, " when you zoom out and build outside. Only the standard size can be uploaded."));
 	currentY += 6;
 	edgeMode = addDropDown("Edge mode", {
 		{ "Void", EDGE_VOID },
@@ -807,7 +809,7 @@ void OptionsView::NotifySettingsChanged(OptionsModel * sender)
 	customGravityX = sender->GetCustomGravityX();
 	customGravityY = sender->GetCustomGravityY();
 	decoSpace->SetOption(sender->GetDecoSpace());
-	worldSize->SetOption(sender->GetLargeWorld());
+	worldSize->SetOption(sender->GetWorldSizeMode());
 	edgeMode->SetOption(sender->GetEdgeMode());
 	if (scale)
 	{

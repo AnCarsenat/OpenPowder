@@ -10,6 +10,7 @@
 #include "simulation/SimulationSettings.h"
 #include "Misc.h"
 #include "SimulationConfig.h"
+#include <algorithm>
 #include <vector>
 #include <array>
 #include <json/json.h>
@@ -138,7 +139,7 @@ public:
 	// The size a simulation should have to run this save: the official one unless the save is bigger.
 	Vec2<int> WorldSize() const
 	{
-		return blockSize.X <= CELLS.X && blockSize.Y <= CELLS.Y ? CELLS : MAXCELLS;
+		return { std::max(blockSize.X, CELLS.X), std::max(blockSize.Y, CELLS.Y) };
 	}
 
 	void setSize(Vec2<int> newBlockSize);

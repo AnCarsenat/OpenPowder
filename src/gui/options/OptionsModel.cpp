@@ -76,15 +76,28 @@ void OptionsModel::SetAirMode(int airMode)
 	notifySettingsChanged();
 }
 
-bool OptionsModel::GetLargeWorld()
+int OptionsModel::GetWorldSizeMode()
 {
-	return gModel->GetSimulation()->cells != CELLS;
+	return GameModel::GetWorldSizeMode();
 }
 
-void OptionsModel::SetLargeWorld(bool largeWorld)
+void OptionsModel::SetWorldSizeMode(int mode)
 {
-	GlobalPrefs::Ref().Set("Simulation.LargeWorld", largeWorld);
-	GameController::Ref().SetWorldSize(largeWorld ? MAXCELLS : CELLS);
+	GlobalPrefs::Ref().Set("Simulation.WorldSize", mode);
+	switch (mode)
+	{
+	case worldSizeStandard:
+		GameController::Ref().SetWorldSize(CELLS);
+		break;
+
+	case worldSizeAutomatic:
+		GameController::Ref().FitWorld();
+		break;
+
+	case worldSizeLarge:
+		GameController::Ref().SetWorldSize(MAXCELLS);
+		break;
+	}
 	notifySettingsChanged();
 }
 
