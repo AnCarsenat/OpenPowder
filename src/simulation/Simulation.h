@@ -9,6 +9,7 @@
 #include "AccessProperty.h"
 #include "CoordStack.h"
 #include "common/tpt-rand.h"
+#include "common/VisitedMap.h"
 #include "gravity/Gravity.h"
 #include "graphics/RendererFrame.h"
 #include "Element.h"
@@ -265,10 +266,9 @@ public:
 	bool FloodFillPmapCheck(int x, int y, int type) const;
 	int flood_prop(int x, int y, const AccessProperty &changeProperty);
 	bool flood_water(int x, int y, int i);
-	std::vector<char> noAir; // pixels that have liquid, or a gap that it has left and air has not reached
-	std::vector<Vec2<int>> liquidPixels; // those pixels in the last frame
-	void FillLiquidGaps();
-	bool IsLiquidExposed(int x, int y) const; // to air, not to a gap that is about to be filled
+	void LevelLiquids();
+	VisitedMap flooded, calmLiquid, restingLiquid; // empty until they are needed
+	std::vector<Vec2<int>> calmPixels, liquidSurface, toFlood; // only used by LevelLiquids
 	void SetGravityMass(int x, int y, float mass); // adds to what is there with physicsFixes
 	int FloodINST(int x, int y);
 	void detach(int i);

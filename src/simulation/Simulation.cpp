@@ -706,10 +706,8 @@ bool Simulation::flood_water(int x, int y, int i)
 	if (!r)
 		return false;
 
-	// Bitmap for checking where we've already looked
-	auto bitmapPtr = std::unique_ptr<char[]>(new char[xres * yres]);
-	char *bitmap = bitmapPtr.get();
-	std::fill(&bitmap[0], &bitmap[0] + xres * yres, 0);
+	// Remember where we've already looked
+	flooded.Start(Vec2{ xres, yres });
 
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
@@ -725,13 +723,13 @@ bool Simulation::flood_water(int x, int y, int i)
 			x1 = x2 = x;
 			while (x1 >= CELL)
 			{
-				if (elements[TYP(pmap[y][x1 - 1])].Falldown != 2 || bitmap[(y * xres) + x1 - 1])
+				if (elements[TYP(pmap[y][x1 - 1])].Falldown != 2 || flooded.Contains(x1 - 1, y))
 					break;
 				x1--;
 			}
 			while (x2 < xres-CELL)
 			{
-				if (elements[TYP(pmap[y][x2 + 1])].Falldown != 2 || bitmap[(y * xres) + x2 + 1])
+				if (elements[TYP(pmap[y][x2 + 1])].Falldown != 2 || flooded.Contains(x2 + 1, y))
 					break;
 				x2++;
 			}
@@ -751,15 +749,15 @@ bool Simulation::flood_water(int x, int y, int i)
 					return true;
 				}
 
-				bitmap[(y * xres) + x] = 1;
+				flooded.Add(x, y);
 			}
 			if (y >= CELL + 1)
 				for (int x = x1; x <= x2; x++)
-					if (elements[TYP(pmap[y - 1][x])].Falldown == 2 && !bitmap[((y - 1) * xres) + x])
+					if (elements[TYP(pmap[y - 1][x])].Falldown == 2 && !flooded.Contains(x, y - 1))
 						cs.push(x, y - 1);
 			if (y < yres - CELL - 1)
 				for (int x = x1; x <= x2; x++)
-					if (elements[TYP(pmap[y + 1][x])].Falldown == 2 && !bitmap[((y + 1) * xres) + x])
+					if (elements[TYP(pmap[y + 1][x])].Falldown == 2 && !flooded.Contains(x, y + 1))
 						cs.push(x, y + 1);
 		} while (cs.getSize() > 0);
 	}
@@ -1040,8 +1038,6 @@ void Simulation::clear_sim(void)
 	emp_trigger_count = 0;
 	signs.clear();
 	origin = { 0, 0 };
-	noAir.clear();
-	liquidPixels.clear();
 	memset(bmap, 0, sizeof(bmap));
 	memset(emap, 0, sizeof(emap));
 	parts.Reset();
@@ -3207,8 +3203,8 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 	else
 	{
 		// Checking stagnant is cool, but then it doesn't update when you change it later.
-		// With physicsFixes only the surface moves, so it has to try more often for the same flow.
-		if (water_equal_test && elements[t].Falldown == 2 && (physicsFixes ? IsLiquidExposed(x, y) && rng.chance(1, 10) : rng.chance(1, 200)))
+		// With physicsFixes, LevelLiquids does this.
+		if (water_equal_test && elements[t].Falldown == 2 && !physicsFixes && rng.chance(1, 200))
 		{
 			if (flood_water(x, y, i))
 				return;
@@ -3994,7 +3990,7 @@ void Simulation::BeforeSim(bool willUpdate)
 		air->BeginParticles();
 		if (physicsFixes && water_equal_test)
 		{
-			FillLiquidGaps();
+			LevelLiquids();
 		}
 	}
 }

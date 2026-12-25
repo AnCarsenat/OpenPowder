@@ -2,12 +2,16 @@ fix ELEC reacts once, option off: H2=2
 fix FRAY range, option off: pushed=2
 fix GRVT adds up, option off: mass=10
 fix LITH is used up, option off: gone=false
-fix siphon flows, bell keeps its air, option off: tube full=false, bell flooded=false
+fix water spreads, a tank does not empty itself through its waterfall, option off: half left=true flat=false
+fix ball stays round without down, option off: round=true
+fix oil stays on water, option off: deep oil=0
 fix connected tanks level out, option off: level=true
 fix ELEC reacts once, option on: H2=1
 fix FRAY range, option on: pushed=1
 fix GRVT adds up, option on: mass=20
 fix LITH is used up, option on: gone=true
-fix siphon flows, bell keeps its air, option on: tube full=true, bell flooded=false
+fix water spreads, a tank does not empty itself through its waterfall, option on: half left=true flat=true
+fix ball stays round without down, option on: round=true
+fix oil stays on water, option on: deep oil=0
 fix connected tanks level out, option on: level=true
 fix done

@@ -40,28 +40,56 @@ local tests = {
 		sim.createBox(88, 120, 170, 165, E"WATR")
 		sim.createBox(120, 100, 129, 109, E"LITH")
 	end, function() return "gone=" .. tostring(count"LITH" == 0) end },
-	{ "siphon flows, bell keeps its air", 150, function()
+	{ "water spreads, a tank does not empty itself through its waterfall", 300, function()
 		sim.gravityMode(0)
+		sim.edgeMode(1)
 		sim.waterEqualization(1)
-		local function box(x1, y1, x2, y2) sim.createBox(x1, y1, x2, y2, E"DMND") end
-		box(96, 140, 99, 254) box(200, 140, 203, 254) box(96, 251, 203, 254) -- tank
-		box(176, 120, 251, 123) box(176, 120, 179, 240) box(248, 120, 251, 320) -- tube
-		box(188, 132, 191, 240) box(236, 132, 239, 320) box(188, 132, 239, 135)
-		box(110, 200, 150, 203) box(110, 200, 113, 230) box(147, 200, 150, 230) -- bell
-		sim.createBox(114, 204, 146, 230, E"GOO") -- placeholder for air
-		sim.createBox(100, 170, 199, 250, E"WATR") sim.createBox(180, 124, 247, 131, E"WATR")
-		sim.createBox(180, 124, 187, 250, E"WATR") sim.createBox(240, 124, 247, 320, E"WATR")
-		for i in sim.parts() do if sim.partProperty(i, "type") == E"GOO" then sim.partKill(i) end end
+		sim.createBox(100, 100, 103, 250, E"DMND") sim.createBox(400, 100, 403, 250, E"DMND")
+		sim.createBox(100, 250, 240, 253, E"DMND") sim.createBox(262, 250, 403, 253, E"DMND")
+		sim.createBox(104, 110, 399, 249, E"WATR")
 	end, function()
-		local roof, bell = 0, 0
+		local tank, columns = 0, {} -- how high the water on the ground is, away from the waterfall
 		for i in sim.parts() do
 			local x, y = sim.partPosition(i)
+			x, y = math.floor(x + 0.5), math.floor(y + 0.5)
 			if sim.partProperty(i, "type") == E"WATR" then
-				if x > 187 and x < 240 and y > 123 and y < 132 then roof = roof + 1 end
-				if x > 113 and x < 147 and y > 203 and y < 215 then bell = bell + 1 end
+				if y < 250 then tank = tank + 1
+				elseif x < 180 or x > 320 then columns[x] = (columns[x] or 0) + 1 end
 			end
 		end
-		return string.format("tube full=%s, bell flooded=%s", tostring(roof > 0.8 * 52 * 8), tostring(bell > 40))
+		local least, most = 1000, 0
+		for x = 10, 600 do
+			if x < 180 or x > 320 then least = math.min(least, columns[x] or 0) most = math.max(most, columns[x] or 0) end
+		end
+		return string.format("half left=%s flat=%s", tostring(tank > 0.5 * 296 * 140), tostring(most - least <= 4))
+	end },
+	{ "ball stays round without down", 200, function()
+		sim.gravityMode(2)
+		sim.waterEqualization(1)
+		sim.createBox(200, 100, 350, 250, E"WATR")
+	end, function()
+		local x1, y1, x2, y2 = 612, 384, 0, 0
+		for i in sim.parts() do
+			local x, y = sim.partPosition(i)
+			x1, y1, x2, y2 = math.min(x1, x), math.min(y1, y), math.max(x2, x), math.max(y2, y)
+		end
+		return "round=" .. tostring(math.abs((x2 - x1) - (y2 - y1)) < 0.1 * (x2 - x1))
+	end },
+	{ "oil stays on water", 200, function()
+		sim.waterEqualization(1)
+		sim.createBox(100, 150, 103, 350, E"DMND") sim.createBox(400, 150, 403, 350, E"DMND") sim.createBox(100, 350, 403, 353, E"DMND")
+		sim.createBox(104, 250, 399, 349, E"WATR") sim.createBox(104, 200, 399, 249, E"OIL")
+		for i in sim.parts() do
+			local x, y = sim.partPosition(i)
+			if x > 200 and x < 216 and y > 330 and y < 346 then sim.partKill(i) end
+		end
+	end, function()
+		local deep = 0
+		for i in sim.parts() do
+			local _, y = sim.partPosition(i)
+			if sim.partProperty(i, "type") == E"OIL" and y > 270 then deep = deep + 1 end
+		end
+		return "deep oil=" .. deep
 	end },
 	{ "connected tanks level out", 700, function()
 		sim.waterEqualization(1)
@@ -81,7 +109,7 @@ local tests = {
 }
 local fixes, current, frame = false, 1, 0
 local function start()
-	sim.clearSim() sim.airMode(4) sim.waterEqualization(0)
+	sim.clearSim() sim.airMode(4) sim.waterEqualization(0) sim.gravityMode(0) sim.edgeMode(0)
 	sim.physicsFixes(fixes)
 	frame = 0
 	tests[current][3]()

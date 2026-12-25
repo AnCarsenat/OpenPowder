@@ -51,8 +51,6 @@ void Simulation::Restore(const Snapshot &snap)
 {
 	SetWorldSize({ snap.XCells, snap.YCells });
 	origin = { snap.XOrigin, snap.YOrigin };
-	noAir.clear();
-	liquidPixels.clear();
 	std::fill(elementCount, elementCount + PT_NUM, 0);
 	elementRecount = true;
 	force_stacking_check = true;
