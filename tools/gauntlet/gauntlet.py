@@ -282,6 +282,10 @@ class Gauntlet:
             if wanted not in out:
                 raise Failed(f"{label} opened the save with {out}, not {wanted}")
 
+    def check_stickman(self):
+        """stickmen climb low edges and stay out of walls with the option Physics fixes"""
+        self.expect("stickman", "stickman ", prefs={"Simulation": {"PhysicsFixes": True}})
+
     def check_saves(self):
         """saves go both ways between this and the official game"""
         (a, fa), (b, fb) = self.pair("save-write", "save_write.lua")
@@ -335,6 +339,7 @@ class Gauntlet:
         self.large("bounds", self.sanitized, 40)
         self.expect("grow", "size=", self.sanitized)
         self.expect("physics_fixes", "fix ", self.sanitized)
+        self.expect("stickman", "stickman ", self.sanitized, prefs={"Simulation": {"PhysicsFixes": True}})
 
     def check_speed(self):
         """not more than 15% slower than the official game, nor 25% more memory"""
@@ -359,7 +364,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload script_buttons fixes physics_fixes saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

@@ -1535,6 +1535,53 @@ int Simulation::try_move(int i, int x, int y, int nx, int ny)
 }
 
 // try to move particle, and if successful update pmap and parts[i].x,y
+// Stops at solid things, and slides along them. If the head is already inside of something, it can move freely, so
+// that it can get out again.
+void Simulation::MoveStickmanHead(int i, int x, int y)
+{
+	auto &part = parts[i];
+	auto isFree = [this, i, x, y, &part](float nxf, float nyf) {
+		auto nx = int(nxf + 0.5f);
+		auto ny = int(nyf + 0.5f);
+		return (nx == x && ny == y) || !InBounds(nx, ny) || ID(pmap[ny][nx]) == i || eval_move(part.type, nx, ny, nullptr);
+	};
+	auto legacy = part.flags & FLAG_OLDSTKM;
+	if (legacy || (pmap[y][x] && ID(pmap[y][x]) != i && !eval_move(part.type, x, y, nullptr)))
+	{
+		part.x += part.vx;
+		part.y += part.vy;
+		return;
+	}
+	auto steps = std::max(1, int(std::ceil(std::max(std::abs(part.vx), std::abs(part.vy)))));
+	for (int step = 0; step < steps; step++)
+	{
+		auto nx = part.x + part.vx / steps;
+		auto ny = part.y + part.vy / steps;
+		if (isFree(nx, ny))
+		{
+			part.x = nx;
+			part.y = ny;
+			continue;
+		}
+		if (isFree(nx, part.y))
+		{
+			part.x = nx;
+			part.vy = 0;
+		}
+		else if (isFree(part.x, ny))
+		{
+			part.y = ny;
+			part.vx = 0;
+		}
+		else
+		{
+			part.vx = 0;
+			part.vy = 0;
+			break;
+		}
+	}
+}
+
 int Simulation::do_move(int i, int x, int y, float nxf, float nyf)
 {
 	int nx = (int)(nxf+0.5f), ny = (int)(nyf+0.5f), result;
@@ -2969,9 +3016,16 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 
 	if (t==PT_STKM || t==PT_STKM2 || t==PT_FIGH)
 	{
-		//head movement, let head pass through anything
-		parts[i].x += parts[i].vx;
-		parts[i].y += parts[i].vy;
+		if (physicsFixes)
+		{
+			MoveStickmanHead(i, x, y);
+		}
+		else
+		{
+			//head movement, let head pass through anything
+			parts[i].x += parts[i].vx;
+			parts[i].y += parts[i].vy;
+		}
 		int nx = (int)((float)parts[i].x+0.5f);
 		int ny = (int)((float)parts[i].y+0.5f);
 		if (edgeMode == EDGE_LOOP)
