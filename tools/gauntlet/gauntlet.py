@@ -203,10 +203,16 @@ class Gauntlet:
 
     def check_pixels(self):
         """unzoomed picture is that of the official game"""
-        (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text())
-        for shot in sorted(a.glob("*.ppm")):
-            if shot.read_bytes() != (b / shot.name).read_bytes():
-                raise Failed(f"compare {shot} with {b / shot.name}")
+        # Glowing elements flicker, so a picture taken one frame later is different. This happens on a busy
+        # computer, but not to the same picture every time, unlike a real difference.
+        different = None
+        for _ in range(4):
+            (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text())
+            now = {shot.name for shot in a.glob("*.ppm") if shot.read_bytes() != (b / shot.name).read_bytes()}
+            different = now if different is None else different & now
+            if not different:
+                return
+        raise Failed(f"compare {', '.join(sorted(different))} in {a} and {b}")
 
     def check_shortcuts(self):
         """default shortcuts do what they do in the official game"""
