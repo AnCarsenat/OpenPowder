@@ -1,0 +1,6 @@
+wait 10
+key `
+wait 10
+close
+wait 100
+quit

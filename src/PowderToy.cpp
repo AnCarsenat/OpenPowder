@@ -614,6 +614,7 @@ int Main(int argc, char *argv[])
 	}
 
 	MainLoop();
+	gameController->NotifyClose(); // only the topmost window was told, which may be another one
 
 	Platform::Exit(0);
 	return 0;
