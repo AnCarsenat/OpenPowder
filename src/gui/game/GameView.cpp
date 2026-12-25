@@ -218,7 +218,7 @@ GameView::GameView():
 	mousePosition(0, 0)
 {
 	contributesToFps = true;
-	worldGraphics = std::make_unique<Graphics>(RendererFrameSize);
+	worldGraphics = std::make_unique<Graphics>(Vec2{ int(XRES / Camera::minScale) + 2, int(YRES / Camera::minScale) + 2 });
 
 	int currentX = 1;
 	//Set up UI
@@ -1126,7 +1126,7 @@ void GameView::OnMouseMove(int x, int y, int dx, int dy)
 	{
 		if (selectMode == PlaceSave)
 			selectPoint1 = c->PointTranslate(ui::Point(x, y));
-		if (selectPoint1.X != -1)
+		if (selectPoint1 != noPoint)
 			selectPoint2 = c->PointTranslate(ui::Point(x, y));
 	}
 	else if (isMouseDown)
@@ -1188,7 +1188,7 @@ void GameView::OnMouseDown(int x, int y, unsigned button)
 		if (selectMode != SelectNone)
 		{
 			isMouseDown = true;
-			if (button == SDL_BUTTON_LEFT && selectPoint1.X == -1)
+			if (button == SDL_BUTTON_LEFT && selectPoint1 == noPoint)
 			{
 				selectPoint1 = c->PointTranslate(currentMouse);
 				selectPoint2 = selectPoint1;
@@ -1275,7 +1275,7 @@ void GameView::OnMouseUp(int x, int y, unsigned button)
 		isMouseDown = false;
 		if (selectMode != SelectNone)
 		{
-			if (button == SDL_BUTTON_LEFT && selectPoint1.X != -1 && selectPoint1.Y != -1 && selectPoint2.X != -1 && selectPoint2.Y != -1)
+			if (button == SDL_BUTTON_LEFT && selectPoint1 != noPoint && selectPoint2 != noPoint)
 			{
 				if (selectMode == PlaceSave)
 				{
@@ -1329,7 +1329,7 @@ void GameView::OnMouseUp(int x, int y, unsigned button)
 			// draw final line
 			c->DrawPoints(toolIndex, lastPoint, finalDrawPoint2, true);
 			// plop tool stuff (like STKM)
-			c->ToolClick(toolIndex, finalDrawPoint2);
+			c->ToolClick(toolIndex, c->PointTranslate(currentMouse)); // the world may have grown
 		}
 		else if (drawMode == DrawFill)
 		{
@@ -1395,7 +1395,7 @@ void GameView::OnMouseWheel(int x, int y, int d)
 void GameView::BeginStampSelection()
 {
 	selectMode = SelectStamp;
-	selectPoint1 = selectPoint2 = ui::Point(-1, -1);
+	selectPoint1 = selectPoint2 = noPoint;
 	isMouseDown = false;
 	buttonTip = "\x0F\xEF\xEF\020Click-and-drag to specify an area to create a stamp (right click = cancel)";
 	buttonTipShow = 120;
@@ -1501,6 +1501,9 @@ void GameView::DoKeyAction(KeyAction action, int scan)
 		break;
 	case keyActionViewDown:
 		c->PanCamera({ 0, viewStep });
+		break;
+	case keyActionFitWorld:
+		c->FitWorld();
 		break;
 	case keyActionConsole:
 		c->ShowConsole();
@@ -1621,14 +1624,14 @@ void GameView::DoKeyAction(KeyAction action, int scan)
 		break;
 	case keyActionCopy:
 		selectMode = SelectCopy;
-		selectPoint1 = selectPoint2 = ui::Point(-1, -1);
+		selectPoint1 = selectPoint2 = noPoint;
 		isMouseDown = false;
 		buttonTip = "\x0F\xEF\xEF\020Click-and-drag to specify an area to copy (right click = cancel)";
 		buttonTipShow = 120;
 		break;
 	case keyActionCut:
 		selectMode = SelectCut;
-		selectPoint1 = selectPoint2 = ui::Point(-1, -1);
+		selectPoint1 = selectPoint2 = noPoint;
 		isMouseDown = false;
 		buttonTip = "\x0F\xEF\xEF\020Click-and-drag to specify an area to copy then cut (right click = cancel)";
 		buttonTipShow = 120;
@@ -1660,7 +1663,7 @@ void GameView::DoKeyAction(KeyAction action, int scan)
 		[[fallthrough]];
 	case keyActionStampLibrary:
 		selectMode = SelectNone;
-		selectPoint1 = selectPoint2 = ui::Point(-1, -1);
+		selectPoint1 = selectPoint2 = noPoint;
 		c->OpenStamps();
 		break;
 	case keyActionBrushShape:
@@ -1703,7 +1706,7 @@ void GameView::CameraChanged()
 	{
 		selectPoint1 = mousePosition;
 	}
-	if (selectMode != SelectNone && selectPoint1.X != -1)
+	if (selectMode != SelectNone && selectPoint1 != noPoint)
 	{
 		selectPoint2 = mousePosition;
 	}
@@ -1714,19 +1717,67 @@ void GameView::CameraChanged()
 	}
 }
 
-void GameView::DrawWorld(Graphics *g, const pixel *world, int stride) const
+void GameView::WorldChanged(Vec2<int> shift)
+{
+	for (auto *point : { &drawPoint1, &drawPoint2, &lastPoint, &currentPoint, &selectPoint1, &selectPoint2 })
+	{
+		if (*point != noPoint)
+		{
+			*point += shift;
+		}
+	}
+	CameraChanged();
+
+	// The latest frame has everything in the old place.
+	PauseRendererThread();
+	ren->ApplySettings(*rendererSettings);
+	RenderSimulation(*sim, false);
+	rendererFrame = &ren->GetVideo();
+}
+
+void GameView::DrawFrame(Graphics *g, const RendererFrame &frame)
+{
+	PrepareWorldGraphics(frame);
+	DrawWorld(g);
+}
+
+void GameView::PrepareWorldGraphics(const RendererFrame &frame)
+{
+	constexpr auto outsideColour = 0x202020_rgb;
+	auto &camera = c->GetCamera();
+	viewOrigin = camera.WindowToWorld({ 0, 0 });
+	auto visible = RectBetween(viewOrigin, camera.WindowToWorld(RES));
+	auto inside = visible & sim->res.OriginRect();
+	auto stride = worldGraphics->Size().X;
+	for (int y = 0; y < visible.size.Y; ++y)
+	{
+		auto *to = worldGraphics->Data() + y * stride;
+		auto worldY = viewOrigin.Y + y;
+		if (inside != visible)
+		{
+			std::fill_n(to, visible.size.X, outsideColour.Pack());
+		}
+		if (worldY >= inside.pos.Y && worldY < inside.pos.Y + inside.size.Y)
+		{
+			std::copy_n(frame.RowIterator({ inside.pos.X, worldY }), inside.size.X, to + inside.pos.X - viewOrigin.X);
+		}
+	}
+}
+
+void GameView::DrawWorld(Graphics *g) const
 {
 	auto &camera = c->GetCamera();
-	auto worldSize = camera.GetWorld();
+	auto stride = worldGraphics->Size().X;
+	auto *world = worldGraphics->Data();
 	std::array<int, XRES + 1> worldX;
 	for (int x = 0; x <= XRES; ++x)
 	{
-		worldX[x] = std::min(camera.WindowToWorld({ x, 0 }).X, worldSize.X);
+		worldX[x] = camera.WindowToWorld({ x, 0 }).X - viewOrigin.X;
 	}
 	for (int y = 0; y < YRES; ++y)
 	{
-		auto worldY1 = camera.WindowToWorld({ 0, y }).Y;
-		auto worldY2 = std::min(camera.WindowToWorld({ 0, y + 1 }).Y, worldSize.Y);
+		auto worldY1 = camera.WindowToWorld({ 0, y }).Y - viewOrigin.Y;
+		auto worldY2 = camera.WindowToWorld({ 0, y + 1 }).Y - viewOrigin.Y;
 		auto *to = g->Data() + y * WINDOWW;
 		std::fill(to + XRES, to + WINDOWW, 0);
 		if (camera.GetScale() >= 1.0)
@@ -1759,6 +1810,21 @@ void GameView::DrawWorld(Graphics *g, const pixel *world, int stride) const
 				}
 			}
 			to[x] = count ? RGB(red / count, green / count, blue / count).Pack() : 0;
+		}
+	}
+	if (camera.GetScale() < 1.0)
+	{
+		auto topLeft = camera.WorldToWindow({ 0, 0 }) - Vec2{ 1, 1 };
+		auto bottomRight = camera.WorldToWindow(camera.GetWorld());
+		auto size = bottomRight - topLeft + Vec2{ 1, 1 };
+		for (auto side : {
+			RectSized(topLeft, Vec2{ size.X, 1 }),
+			RectSized(topLeft, Vec2{ 1, size.Y }),
+			RectSized(Vec2{ topLeft.X, bottomRight.Y }, Vec2{ size.X, 1 }),
+			RectSized(Vec2{ bottomRight.X, topLeft.Y }, Vec2{ 1, size.Y }),
+		})
+		{
+			g->BlendFilledRect(side & RES.OriginRect(), 0x808080_rgb .WithAlpha(255));
 		}
 	}
 }
@@ -2315,7 +2381,7 @@ void GameView::OnDraw()
 		}
 	}
 
-	CopyFrame(*rendererFrame, worldGraphics->Data(), *sim);
+	PrepareWorldGraphics(*rendererFrame);
 	// Everything that has a position in the simulation is drawn into worldGraphics, then the camera
 	// decides which part of it is shown.
 	auto *world = worldGraphics.get();
@@ -2349,7 +2415,7 @@ void GameView::OnDraw()
 				else
 					initialDrawPoint.Y += CELL-1;
 			}
-			activeBrush->RenderRect(world, initialDrawPoint, finalCurrentMouse);
+			activeBrush->RenderRect(world, initialDrawPoint - viewOrigin, finalCurrentMouse - viewOrigin);
 		}
 		else if (drawMode == DrawLine && isMouseDown)
 		{
@@ -2357,20 +2423,20 @@ void GameView::OnDraw()
 			{
 				finalCurrentMouse = lineSnapCoords(initialDrawPoint, finalCurrentMouse);
 			}
-			activeBrush->RenderLine(world, initialDrawPoint, finalCurrentMouse);
+			activeBrush->RenderLine(world, initialDrawPoint - viewOrigin, finalCurrentMouse - viewOrigin);
 		}
 		else if (drawMode == DrawFill)// || altBehaviour)
 		{
 			if (!decoBrush)
-				activeBrush->RenderFill(world, finalCurrentMouse);
+				activeBrush->RenderFill(world, finalCurrentMouse - viewOrigin);
 		}
 		if (drawMode == DrawPoints || drawMode==DrawLine || (drawMode == DrawRect && !isMouseDown))
 		{
 			if (wallBrush)
 			{
 				ui::Point finalBrushRadius = c->NormaliseBlockCoord(activeBrush->GetRadius());
-				auto topLeft     = finalCurrentMouse - finalBrushRadius;
-				auto bottomRight = finalCurrentMouse + finalBrushRadius + Vec2{ CELL - 1, CELL - 1 };
+				auto topLeft     = finalCurrentMouse - viewOrigin - finalBrushRadius;
+				auto bottomRight = finalCurrentMouse - viewOrigin + finalBrushRadius + Vec2{ CELL - 1, CELL - 1 };
 				world->XorLine({     topLeft.X,     topLeft.Y     }, { bottomRight.X,     topLeft.Y     });
 				world->XorLine({     topLeft.X, bottomRight.Y     }, { bottomRight.X, bottomRight.Y     });
 				world->XorLine({     topLeft.X,     topLeft.Y + 1 }, {     topLeft.X, bottomRight.Y - 1 }); // offset by 1 so the corners don't get xor'd twice
@@ -2378,7 +2444,7 @@ void GameView::OnDraw()
 			}
 			else
 			{
-				activeBrush->RenderPoint(world, finalCurrentMouse);
+				activeBrush->RenderPoint(world, finalCurrentMouse - viewOrigin);
 			}
 		}
 	}
@@ -2387,43 +2453,41 @@ void GameView::OnDraw()
 	{
 		if(selectMode==PlaceSave)
 		{
-			if(placeSaveThumb && selectPoint2.X!=-1)
+			if(placeSaveThumb && selectPoint2 != noPoint)
 			{
-				auto rect = RectSized(PlaceSavePos() * CELL, placeSaveThumb->Size());
+				auto rect = RectSized(PlaceSavePos() * CELL - viewOrigin, placeSaveThumb->Size());
 				world->BlendImage(placeSaveThumb->Data(), 0x80, rect);
 				world->XorDottedRect(rect);
 			}
 		}
 		else
 		{
-			if(selectPoint1.X==-1)
+			auto dim = [this, world](Rect<int> rect) {
+				world->BlendFilledRect(RectSized(rect.pos - viewOrigin, rect.size), 0x000000_rgb .WithAlpha(100));
+			};
+			if (selectPoint1 == noPoint)
 			{
-				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ sim->xres, sim->yres }), 0x000000_rgb .WithAlpha(100));
+				dim(sim->res.OriginRect());
 			}
 			else
 			{
-				int x2 = (selectPoint1.X>selectPoint2.X)?selectPoint1.X:selectPoint2.X;
-				int y2 = (selectPoint1.Y>selectPoint2.Y)?selectPoint1.Y:selectPoint2.Y;
-				int x1 = (selectPoint2.X<selectPoint1.X)?selectPoint2.X:selectPoint1.X;
-				int y1 = (selectPoint2.Y<selectPoint1.Y)?selectPoint2.Y:selectPoint1.Y;
+				auto last = sim->res - Vec2{ 1, 1 };
+				int x2 = std::clamp(std::max(selectPoint1.X, selectPoint2.X), 0, last.X);
+				int y2 = std::clamp(std::max(selectPoint1.Y, selectPoint2.Y), 0, last.Y);
+				int x1 = std::clamp(std::min(selectPoint1.X, selectPoint2.X), 0, last.X);
+				int y1 = std::clamp(std::min(selectPoint1.Y, selectPoint2.Y), 0, last.Y);
 
-				if(x2>sim->xres-1)
-					x2 = sim->xres-1;
-				if(y2>sim->yres-1)
-					y2 = sim->yres-1;
+				dim(RectSized(Vec2{ 0, 0 }, Vec2{ sim->xres, y1 }));
+				dim(RectSized(Vec2{ 0, y2 + 1 }, Vec2{ sim->xres, sim->yres - y2 - 1 }));
+				dim(RectSized(Vec2{ 0, y1 }, Vec2{ x1, y2 - y1 + 1 }));
+				dim(RectSized(Vec2{ x2 + 1, y1 }, Vec2{ sim->xres - x2 - 1, y2 - y1 + 1 }));
 
-				world->BlendFilledRect(RectSized(Vec2{ 0, 0 }, Vec2{ sim->xres, y1 }), 0x000000_rgb .WithAlpha(100));
-				world->BlendFilledRect(RectSized(Vec2{ 0, y2+1 }, Vec2{ sim->xres, sim->yres-y2-1 }), 0x000000_rgb .WithAlpha(100));
-
-				world->BlendFilledRect(RectSized(Vec2{ 0, y1 }, Vec2{ x1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
-				world->BlendFilledRect(RectSized(Vec2{ x2+1, y1 }, Vec2{ sim->xres-x2-1, (y2-y1)+1 }), 0x000000_rgb .WithAlpha(100));
-
-				world->XorDottedRect(RectBetween(Vec2{ x1, y1 }, Vec2{ x2, y2 }));
+				world->XorDottedRect(RectBetween(Vec2{ x1, y1 } - viewOrigin, Vec2{ x2, y2 } - viewOrigin));
 			}
 		}
 	}
 
-	DrawWorld(g, worldGraphics->Data(), worldGraphics->Size().X);
+	DrawWorld(g);
 	g->RenderZoom();
 
 	if (doScreenshot)

@@ -8,18 +8,16 @@ class Camera
 	Vec2<int> world;
 	double scale = 1.0; // window pixels per particle
 	double originX = 0.0; // position of the top left corner of the view, in particles
-	double originY = 0.0;
+	double originY = 0.0; // what is around the simulation is only shown if scale is less than 1
 
 	void Clamp();
 	void SetScale(double newScale, Vec2<int> anchor);
 
 public:
+	static constexpr double minScale = 0.5; // the largest world fits
 	static constexpr double maxScale = 16.0;
 
 	Camera();
-
-	// The scale at which the entire simulation is visible, or 1 if it is even smaller than that.
-	double GetMinScale() const;
 
 	Vec2<int> GetWorld() const
 	{
@@ -42,7 +40,7 @@ public:
 	}
 
 	void Reset();
-	void SetWorld(Vec2<int> newWorld);
+	void SetWorld(Vec2<int> newWorld, Vec2<int> shift); // shift is how far the contents have moved
 	void Set(double newScale, Vec2<double> newOrigin);
 
 	// Zoom by a number of steps, positive is closer, keeping what is under anchor in place.

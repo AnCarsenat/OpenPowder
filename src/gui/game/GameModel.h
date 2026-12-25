@@ -53,6 +53,14 @@ struct HistoryEntry
 	~HistoryEntry();
 };
 
+enum WorldSizeMode
+{
+	worldSizeStandard,
+	worldSizeAutomatic, // grows when something is built outside of it
+	worldSizeLarge,
+	worldSizeMax,
+};
+
 class GameModel
 {
 
@@ -272,6 +280,7 @@ public:
 	void ShowGridCheckerboard(bool enableCheckerboard);
 	bool GetGridCheckerboard();
 	void SetWorldSize(Vec2<int> cells); // clears the simulation if the size changes
+	static WorldSizeMode GetWorldSizeMode();
 	void ClearSimulation();
 	std::vector<Menu*> GetMenuList();
 	std::vector<QuickOption*> GetQuickOptions();

@@ -14,6 +14,8 @@ class Snapshot
 public:
 	int XCells = XCELLS;
 	int YCells = YCELLS;
+	int XOrigin = 0;
+	int YOrigin = 0;
 
 	std::vector<float> AirPressure;
 	std::vector<float> AirVelocityX;

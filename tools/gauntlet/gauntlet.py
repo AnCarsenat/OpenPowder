@@ -214,8 +214,8 @@ class Gauntlet:
         keep = re.compile(r"^(press|zoom=|grav=)")
         self.same("shortcuts", [l for l in a if keep.match(l)], [l for l in b if keep.match(l)])
 
-    def expect(self, name, prefix, **kwargs):
-        out, _ = self.run(name, self.game, name + ".lua", script=(TESTS / (name + ".input")).read_text(), **kwargs)
+    def expect(self, name, prefix, game=None, **kwargs):
+        out, _ = self.run(name + ("-bounds" if game else ""), game or self.game, name + ".lua", script=(TESTS / (name + ".input")).read_text(), **kwargs)
         got = [l for l in out if l.startswith(prefix)]
         expected = TESTS / (name + ".expected")
         if self.args.accept:
@@ -232,6 +232,10 @@ class Gauntlet:
     def check_zoom(self):
         """camera and drawing while zoomed in"""
         self.expect("zoom", "cam=")
+
+    def check_grow(self):
+        """building outside of the world makes it bigger and changes nothing else"""
+        self.expect("grow", "size=")
 
     def check_saves(self):
         """saves go both ways between this and the official game"""
@@ -266,6 +270,7 @@ class Gauntlet:
     def check_bounds(self):
         """the same with array bounds checked"""
         self.large("bounds", self.sanitized, 40)
+        self.expect("grow", "size=", self.sanitized)
 
     def check_speed(self):
         """not more than 15% slower than the official game, nor 25% more memory"""
@@ -290,7 +295,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom saves large_world resize bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow saves large_world resize bounds".split()
 
     def step(self, name, function):
         start = time.time()
@@ -328,7 +333,7 @@ def main():
     parser.add_argument("--loop", action="store_true", help="after a failure wait for a change and run again, until everything passes")
     parser.add_argument("--only", help="checks to run, comma separated")
     parser.add_argument("--list", action="store_true", help="list the checks")
-    parser.add_argument("--accept", action="store_true", help="store what azerty and zoom print now as the expected result; review the difference before committing it")
+    parser.add_argument("--accept", action="store_true", help="store what azerty, zoom, and grow print now as the expected result; review the difference before committing it")
     parser.add_argument("--base", default="origin/master", help="branch to compare whitespace with")
     parser.add_argument("--work", default=ROOT / "build-gauntlet", help="folder for builds and results")
     parser.add_argument("--meson", default=os.environ.get("MESON", "meson"), help="how to run meson")

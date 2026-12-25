@@ -15,6 +15,10 @@ void AirVelocity::Draw()
 {
 	auto *g = ui::Engine::Ref().g;
 	ui::Point pos = controller->PointTranslate(view->GetCurrentMouse());
+	if (!sim->InBounds(pos.X, pos.Y))
+	{
+		return;
+	}
 
 	float velx = sim->vx[pos.Y/CELL][pos.X/CELL];
 	float vely = sim->vy[pos.Y/CELL][pos.X/CELL];

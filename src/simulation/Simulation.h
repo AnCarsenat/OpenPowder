@@ -96,6 +96,8 @@ struct RenderableSimulationState
 	int ycells = YCELLS;
 	int xres = XRES;
 	int yres = YRES;
+	// How many cells ResizeWorld has added on the left and on the top since the simulation was cleared.
+	Vec2<int> origin = { 0, 0 };
 
 	bool InBounds(int x, int y) const
 	{
@@ -323,8 +325,14 @@ public:
 	static GetNormalResult get_normal_interp(Sim &sim, int pt, float x0, float y0, float dx, float dy);
 	void clear_sim();
 
-	// Also clears the simulation. Must be CELLS or MAXCELLS.
+	// Also clears the simulation. Must be between CELLS and MAXCELLS.
 	void SetWorldSize(Vec2<int> newCells);
+
+	// Moves everything by shift, in cells. What doesn't fit in the new size is lost, the rest is unchanged.
+	void ResizeWorld(Vec2<int> newCells, Vec2<int> shift);
+
+	// The smallest rectangle, in cells, with all particles, walls, and signs.
+	Rect<int> GetContentCells() const;
 	Simulation();
 	virtual ~Simulation();
 

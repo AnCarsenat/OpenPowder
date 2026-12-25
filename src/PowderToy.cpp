@@ -267,6 +267,10 @@ int Main(int argc, char *argv[])
 
 
 	// https://bugzilla.libsdl.org/show_bug.cgi?id=3796
+	// Desktops find the icon and name of a window through the desktop file with this name, see Platform::Install.
+	auto desktopFile = ByteString::Build(APPVENDOR, "-", APPID);
+	SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", desktopFile.c_str(), 0);
+	SDL_setenv("SDL_VIDEO_X11_WMCLASS", desktopFile.c_str(), 0);
 	if (SDL_Init(0) < 0)
 	{
 		fprintf(stderr, "Initializing SDL: %s\n", SDL_GetError());

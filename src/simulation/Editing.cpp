@@ -9,13 +9,17 @@
 #include "graphics/Renderer.h"
 #include "gui/game/Brush.h"
 #include <iostream>
+#include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 std::unique_ptr<Snapshot> Simulation::CreateSnapshot() const
 {
 	auto snap = std::make_unique<Snapshot>();
 	snap->XCells = xcells;
 	snap->YCells = ycells;
+	snap->XOrigin = origin.X;
+	snap->YOrigin = origin.Y;
 	snap->AirPressure    .insert   (snap->AirPressure    .begin(), &pv  [0][0]      , &pv  [0][0] + MAX_NCELL);
 	snap->AirVelocityX   .insert   (snap->AirVelocityX   .begin(), &vx  [0][0]      , &vx  [0][0] + MAX_NCELL);
 	snap->AirVelocityY   .insert   (snap->AirVelocityY   .begin(), &vy  [0][0]      , &vy  [0][0] + MAX_NCELL);
@@ -46,6 +50,7 @@ std::unique_ptr<Snapshot> Simulation::CreateSnapshot() const
 void Simulation::Restore(const Snapshot &snap)
 {
 	SetWorldSize({ snap.XCells, snap.YCells });
+	origin = { snap.XOrigin, snap.YOrigin };
 	std::fill(elementCount, elementCount + PT_NUM, 0);
 	elementRecount = true;
 	force_stacking_check = true;
@@ -86,6 +91,156 @@ void Simulation::Restore(const Snapshot &snap)
 	rng.state(snap.RngState);
 	parts.active = parts.limit;
 	RecalcFreeParticles(false);
+}
+
+void Simulation::ResizeWorld(Vec2<int> newCells, Vec2<int> shift)
+{
+	auto kept = cells.OriginRect() & RectSized(Vec2{ 0, 0 } - shift, newCells); // in old coordinates
+	auto keptRes = RectSized(kept.pos * CELL, kept.size * CELL);
+	for (int i = 0; i < parts.active; i++)
+	{
+		if (parts[i].type && !keptRes.Contains({ int(parts[i].x + 0.5f), int(parts[i].y + 0.5f) }))
+		{
+			kill_part(i);
+		}
+	}
+
+	auto snap = CreateSnapshot();
+	auto moveMap = [kept, shift](auto &map, auto background) {
+		auto old = map;
+		std::fill(map.begin(), map.end(), background);
+		for (auto p : kept)
+		{
+			auto q = p + shift;
+			map[q.X + q.Y * MAX_XCELLS] = old[p.X + p.Y * MAX_XCELLS];
+		}
+	};
+	moveMap(snap->AirPressure , air->edgePressure    );
+	moveMap(snap->AirVelocityX, air->edgeVelocityX   );
+	moveMap(snap->AirVelocityY, air->edgeVelocityY   );
+	moveMap(snap->AmbientHeat , air->ambientAirTemp  );
+	moveMap(snap->BlockMap    , 0                    );
+	moveMap(snap->ElecMap     , 0                    );
+	moveMap(snap->BlockAir    , 0                    );
+	moveMap(snap->BlockAirH   , 0                    );
+	moveMap(snap->FanVelocityX, 0.f                  );
+	moveMap(snap->FanVelocityY, 0.f                  );
+	moveMap(snap->GravMass    , 0.f                  );
+	moveMap(snap->GravMask    , UINT32_C(0xFFFFFFFF));
+	moveMap(snap->GravForceX  , 0.f                  );
+	moveMap(snap->GravForceY  , 0.f                  );
+
+	auto shiftRes = shift * CELL;
+	auto shiftFloat = Vec2<float>(float(shiftRes.X), float(shiftRes.Y));
+	for (auto &part : snap->Particles)
+	{
+		if (part.type)
+		{
+			part.x += shiftFloat.X;
+			part.y += shiftFloat.Y;
+		}
+	}
+	auto moveStickman = [shiftFloat](playerst &stickman) {
+		for (int i = 0; i < 4; i++)
+		{
+			stickman.legs[i] += shiftFloat;
+			stickman.legsp[i] += shiftFloat;
+		}
+	};
+	std::for_each(snap->players.begin(), snap->players.end(), moveStickman);
+	std::for_each(snap->fighters.begin(), snap->fighters.end(), moveStickman);
+	snap->signs.erase(std::remove_if(snap->signs.begin(), snap->signs.end(), [keptRes](auto &sign) {
+		return !keptRes.Contains({ sign.x, sign.y });
+	}), snap->signs.end());
+	for (auto &sign : snap->signs)
+	{
+		sign.x += shiftRes.X;
+		sign.y += shiftRes.Y;
+	}
+
+	// A smaller world has fewer particle IDs. Only particles whose ID is too big get a new one, the
+	// order of the others matters.
+	auto newLimit = size_t(newCells.X * newCells.Y * CELL * CELL);
+	if (auto &particles = snap->Particles; particles.size() > newLimit)
+	{
+		std::unordered_map<int, int> newIDs;
+		size_t to = 0;
+		for (auto from = newLimit; from < particles.size(); from++)
+		{
+			if (!particles[from].type)
+			{
+				continue;
+			}
+			while (to < newLimit && particles[to].type)
+			{
+				to++;
+			}
+			if (to == newLimit)
+			{
+				break;
+			}
+			particles[to] = particles[from];
+			newIDs[int(from)] = int(to);
+		}
+		particles.resize(newLimit);
+		for (auto &part : particles)
+		{
+			if (part.type == PT_SOAP) // these refer to their neighbours
+			{
+				if (auto it = newIDs.find(part.tmp); (part.ctype & 2) && it != newIDs.end())
+				{
+					part.tmp = it->second;
+				}
+				if (auto it = newIDs.find(part.tmp2); (part.ctype & 4) && it != newIDs.end())
+				{
+					part.tmp2 = it->second;
+				}
+			}
+		}
+	}
+
+	snap->XCells = newCells.X;
+	snap->YCells = newCells.Y;
+	snap->XOrigin += shift.X;
+	snap->YOrigin += shift.Y;
+	auto oldEnsureDeterminism = ensureDeterminism;
+	Restore(*snap);
+	ensureDeterminism = oldEnsureDeterminism;
+	gravWallChanged = true;
+	gravForceRecalc = true;
+}
+
+Rect<int> Simulation::GetContentCells() const
+{
+	auto topLeft = cells;
+	auto bottomRight = Vec2{ -1, -1 };
+	auto include = [&topLeft, &bottomRight](Vec2<int> cell) {
+		topLeft = { std::min(topLeft.X, cell.X), std::min(topLeft.Y, cell.Y) };
+		bottomRight = { std::max(bottomRight.X, cell.X), std::max(bottomRight.Y, cell.Y) };
+	};
+	for (int i = 0; i < parts.active; i++)
+	{
+		if (parts[i].type)
+		{
+			include(Vec2{ int(parts[i].x + 0.5f), int(parts[i].y + 0.5f) } / CELL);
+		}
+	}
+	for (auto p : cells.OriginRect())
+	{
+		if (bmap[p.Y][p.X])
+		{
+			include(p);
+		}
+	}
+	for (auto &sign : signs)
+	{
+		include(Vec2{ sign.x, sign.y } / CELL);
+	}
+	if (bottomRight.X < 0)
+	{
+		return RectSized(Vec2{ 0, 0 }, Vec2{ 0, 0 });
+	}
+	return RectBetween(topLeft, bottomRight) & cells.OriginRect();
 }
 
 void Simulation::clear_area(int area_x, int area_y, int area_w, int area_h)

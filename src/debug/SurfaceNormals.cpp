@@ -15,6 +15,10 @@ void SurfaceNormals::Draw()
 {
 	auto *g = ui::Engine::Ref().g;
 	ui::Point pos = controller->PointTranslate(view->GetCurrentMouse());
+	if (!sim->InBounds(pos.X, pos.Y))
+	{
+		return;
+	}
 	auto p = sim->photons[pos.Y][pos.X];
 	if (!p)
 	{

@@ -44,9 +44,11 @@ float Air::vorticity(const RenderableSimulation & sm, int y, int x)
 }
 
 // Version of vorticity which takes bmap_blockair into account
-template<int xcells, int ycells>
+template<int constantXCells, int constantYCells>
 static float vorticityBmap(const Simulation & sm, int y, int x)
 {
+	const int xcells = constantXCells ? constantXCells : sm.xcells;
+	const int ycells = constantYCells ? constantYCells : sm.ycells;
 	auto &vx = sm.vx;
 	auto &vy = sm.vy;
 	auto &bmap = sm.air->bmap_blockair;
@@ -79,10 +81,12 @@ const float advDistanceMult = 0.7f;
 
 // The sizes are template parameters because loops with constant bounds are faster, and because with
 // -ffast-math the compiler rounds differently if they aren't, which would make standard size
-// simulations diverge from those run by the official game.
-template<int xcells, int ycells>
+// simulations diverge from those run by the official game. 0 stands for any other size.
+template<int constantXCells, int constantYCells>
 void Air::update_airh_impl()
 {
+	const int xcells = constantXCells ? constantXCells : sim.xcells;
+	const int ycells = constantYCells ? constantYCells : sim.ycells;
 	auto &vx = sim.vx;
 	auto &vy = sim.vy;
 	auto &hv = sim.hv;
@@ -262,9 +266,11 @@ static float Mix(float a, float b, float f)
 	return a + (b - a) * f;
 }
 
-template<int xcells, int ycells>
+template<int constantXCells, int constantYCells>
 void Air::update_air_impl()
 {
+	const int xcells = constantXCells ? constantXCells : sim.xcells;
+	const int ycells = constantYCells ? constantYCells : sim.ycells;
 	auto &vx = sim.vx;
 	auto &vy = sim.vy;
 	auto &pv = sim.pv;
@@ -447,10 +453,10 @@ void Air::update_air_impl()
 				//Vorticity confinement
 				if (vorticityCoeff > 0.0f && x > 1 && x < xcells-2 && y > 1 && y < ycells-2)
 				{
-					auto dwx = (std::abs(vorticityBmap<xcells, ycells>(sim, y, x+1)) - std::abs(vorticityBmap<xcells, ycells>(sim, y, x-1)))*0.5f;
-					auto dwy = (std::abs(vorticityBmap<xcells, ycells>(sim, y+1, x)) - std::abs(vorticityBmap<xcells, ycells>(sim, y-1, x)))*0.5f;
+					auto dwx = (std::abs(vorticityBmap<constantXCells, constantYCells>(sim, y, x+1)) - std::abs(vorticityBmap<constantXCells, constantYCells>(sim, y, x-1)))*0.5f;
+					auto dwy = (std::abs(vorticityBmap<constantXCells, constantYCells>(sim, y+1, x)) - std::abs(vorticityBmap<constantXCells, constantYCells>(sim, y-1, x)))*0.5f;
 					auto norm = std::hypot(dwx, dwy);
-					auto w = vorticityBmap<xcells, ycells>(sim, y, x);
+					auto w = vorticityBmap<constantXCells, constantYCells>(sim, y, x);
 
 					dx += vorticityCoeff/5.0f * dwy / (norm + 0.001f) * w;
 					dy += vorticityCoeff/5.0f * (-dwx) / (norm + 0.001f) * w;
@@ -508,9 +514,13 @@ void Air::update_airh(void)
 	{
 		update_airh_impl<XCELLS, YCELLS>();
 	}
-	else
+	else if (sim.cells == MAXCELLS)
 	{
 		update_airh_impl<MAX_XCELLS, MAX_YCELLS>();
+	}
+	else
+	{
+		update_airh_impl<0, 0>();
 	}
 }
 
@@ -520,9 +530,13 @@ void Air::update_air(void)
 	{
 		update_air_impl<XCELLS, YCELLS>();
 	}
-	else
+	else if (sim.cells == MAXCELLS)
 	{
 		update_air_impl<MAX_XCELLS, MAX_YCELLS>();
+	}
+	else
+	{
+		update_air_impl<0, 0>();
 	}
 }
 

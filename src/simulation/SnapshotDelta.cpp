@@ -203,6 +203,8 @@ std::unique_ptr<SnapshotDelta> SnapshotDelta::FromSnapshots(const Snapshot &oldS
 	FillSingleDiff(oldSnap.FrameCount     , newSnap.FrameCount     , delta.FrameCount     );
 	FillSingleDiff(oldSnap.XCells         , newSnap.XCells         , delta.XCells         );
 	FillSingleDiff(oldSnap.YCells         , newSnap.YCells         , delta.YCells         );
+	FillSingleDiff(oldSnap.XOrigin        , newSnap.XOrigin        , delta.XOrigin        );
+	FillSingleDiff(oldSnap.YOrigin        , newSnap.YOrigin        , delta.YOrigin        );
 	FillSingleDiff(oldSnap.RngState       , newSnap.RngState       , delta.RngState       );
 	FillSingleDiff(oldSnap.fighcount      , newSnap.fighcount      , delta.fighcount      );
 	FillHunkVectorPtr(reinterpret_cast<const uint32_t *>(oldSnap.PortalParticles.data()), reinterpret_cast<const uint32_t *>(newSnap.PortalParticles.data()), delta.PortalParticles, newSnap.PortalParticles.size() * ParticleUint32Count);
@@ -244,6 +246,8 @@ std::unique_ptr<Snapshot> SnapshotDelta::Forward(const Snapshot &oldSnap)
 	ApplySingleDiff<false>(FrameCount     , newSnap.FrameCount     );
 	ApplySingleDiff<false>(XCells         , newSnap.XCells         );
 	ApplySingleDiff<false>(YCells         , newSnap.YCells         );
+	ApplySingleDiff<false>(XOrigin        , newSnap.XOrigin        );
+	ApplySingleDiff<false>(YOrigin        , newSnap.YOrigin        );
 	ApplySingleDiff<false>(RngState       , newSnap.RngState       );
 	ApplySingleDiff<false>(fighcount      , newSnap.fighcount      );
 	ApplyHunkVectorPtr<false>(PortalParticles, reinterpret_cast<uint32_t *>(newSnap.PortalParticles.data()));
@@ -283,6 +287,8 @@ std::unique_ptr<Snapshot> SnapshotDelta::Restore(const Snapshot &newSnap)
 	ApplySingleDiff<true>(FrameCount     , oldSnap.FrameCount     );
 	ApplySingleDiff<true>(XCells         , oldSnap.XCells         );
 	ApplySingleDiff<true>(YCells         , oldSnap.YCells         );
+	ApplySingleDiff<true>(XOrigin        , oldSnap.XOrigin        );
+	ApplySingleDiff<true>(YOrigin        , oldSnap.YOrigin        );
 	ApplySingleDiff<true>(RngState       , oldSnap.RngState       );
 	ApplySingleDiff<true>(fighcount      , oldSnap.fighcount      );
 	ApplyHunkVectorPtr<true>(PortalParticles, reinterpret_cast<uint32_t *>(oldSnap.PortalParticles.data()));
