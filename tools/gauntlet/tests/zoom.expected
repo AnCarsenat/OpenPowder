@@ -1,14 +1,25 @@
-cam=1,0,0 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1]
-cam=1.5,33.3333,33.3333 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1]
-cam=2,50,50 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1]
-cam=3,66.6667,66.6667 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1]
-cam=4,75,75 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1]
-cam=4,75,75 mouse=140,100 world=110,100 dust=0 [9999,9999..-1,-1]
-cam=4,75,75 mouse=140,100 world=110,100 dust=10 [101,100..110,100]
-cam=4,75,75 mouse=120,120 world=105,105 dust=10 [101,100..110,100]
-cam=4,75,75 mouse=132,132 world=108,108 dust=10 [101,100..110,100]
-cam=4,75,75 mouse=132,132 world=108,108 dust=26 [101,100..110,108]
-cam=4,93,93 mouse=60,60 world=108,108 dust=26 [101,100..110,108]
-cam=4,105,93 mouse=60,60 world=120,108 dust=26 [101,100..110,108]
-cam=3,100,88 mouse=60,60 world=120,108 dust=26 [101,100..110,108]
-cam=1,0,0 mouse=60,60 world=60,60 dust=26 [101,100..110,108]
+cam=1,0,0 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1] brush=0 left=DEFAULT_PT_DUST
+cam=1.5,33.3333,33.3333 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1] brush=0 left=DEFAULT_PT_DUST
+cam=2,50,50 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1] brush=0 left=DEFAULT_PT_DUST
+cam=3,66.6667,66.6667 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1] brush=0 left=DEFAULT_PT_DUST
+cam=4,75,75 mouse=100,100 world=100,100 dust=0 [9999,9999..-1,-1] brush=0 left=DEFAULT_PT_DUST
+cam=4,75,75 mouse=140,100 world=110,100 dust=0 [9999,9999..-1,-1] brush=0 left=DEFAULT_PT_DUST
+cam=4,75,75 mouse=140,100 world=110,100 dust=10 [101,100..110,100] brush=0 left=DEFAULT_PT_DUST
+cam=4,75,75 mouse=120,120 world=105,105 dust=10 [101,100..110,100] brush=0 left=DEFAULT_PT_DUST
+cam=4,75,75 mouse=132,132 world=108,108 dust=10 [101,100..110,100] brush=0 left=DEFAULT_PT_DUST
+cam=4,75,75 mouse=132,132 world=108,108 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=4,93,93 mouse=60,60 world=108,108 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=4,105,93 mouse=60,60 world=120,108 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=3,100,88 mouse=60,60 world=120,108 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=1,0,0 mouse=60,60 world=60,60 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=1,0,0 mouse=100,100 world=100,100 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=1,0,0 mouse=100,100 world=100,100 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DMND
+cam=1,0,0 mouse=101,100 world=101,100 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DMND
+cam=1,0,0 mouse=102,101 world=102,101 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DMND
+cam=1,0,0 mouse=102,101 world=102,101 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=1,0,0 mouse=100,100 world=100,100 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=1,0,0 mouse=100,100 world=100,100 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DMND
+cam=1,0,0 mouse=105,100 world=105,100 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DMND
+cam=1,0,0 mouse=105,100 world=105,100 dust=26 [101,100..110,108] brush=0 left=DEFAULT_PT_DUST
+cam=1,0,0 mouse=105,100 world=105,100 dust=26 [101,100..110,108] brush=1 left=DEFAULT_PT_DUST
+cam=1,0,0 mouse=105,100 world=105,100 dust=26 [101,100..110,108] brush=2 left=DEFAULT_PT_DUST
