@@ -9,6 +9,8 @@
 #include "simulation/ElementDefs.h"
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <span>
 #include <set>
 #include <memory>
 #include <list>
@@ -165,6 +167,9 @@ public:
 		std::set<int> changedElements;
 		std::set<int> shortcuts;
 		std::vector<LuaSmartRef> onUnload;
+		LuaSmartRef save;
+		LuaSmartRef load;
+		bool loadPending = false; // there is data for it that it has not seen
 	};
 
 private:
@@ -175,12 +180,19 @@ private:
 	void LoadMod(const ByteString &name);
 	void UnloadMod(const ByteString &name);
 	void CallForMod(lua_CFunction function, int argument);
+	void AskForData(Mod &mod);
+	void GiveData(Mod &mod);
+	GameSave::ModData worldData; // also that of mods that are not loaded, so that saving does not lose it
 	void RunModRequests();
 
 public:
 	std::vector<std::pair<ByteString, bool>> modRequests;
 	std::map<int, LuaSmartRef> shortcuts; // by KeyAction; must come after luaState
 	std::map<ByteString, int> formerElementIDs; // so that elements keep theirs when a mod is reloaded
+	bool HasWorldData(const ByteString &name) const
+	{
+		return worldData.count(name);
+	}
 	Mod *CurrentMod(lua_State *L); // the one that is calling into the game, if any
 	void NoteElementChange(lua_State *L, int id);
 
@@ -290,6 +302,11 @@ namespace LuaMods
 {
 	void Open(lua_State *L);
 }
+
+// Turn a value into bytes and back. The first returns what is wrong if the value cannot be stored. The second leaves the
+// stack alone and returns false if the data is damaged.
+std::optional<String> PackModData(lua_State *L, int index, std::vector<unsigned char> &data);
+bool UnpackModData(lua_State *L, std::span<const unsigned char> data);
 
 namespace LuaHttp
 {

@@ -24,6 +24,7 @@ luaconsole_files = files(
 	'LuaTextbox.cpp',
 	'LuaTools.cpp',
 	'LuaWindow.cpp',
+	'ModData.cpp',
 	'ModRisks.cpp',
 )
 if lua_variant != 'luajit'

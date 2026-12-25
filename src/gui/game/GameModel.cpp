@@ -911,6 +911,7 @@ void GameModel::SetSave(std::unique_ptr<SaveInfo> newSave, bool invertIncludePre
 			currentSave.saveInfo->SetGameSave(std::move(gameSave));
 		}
 		Client::Ref().OverwriteAuthorInfo(saveData->authors);
+		CommandInterface::Ref().ApplyModData(saveData->modData);
 	}
 	notifySaveChanged();
 	UpdateQuickOptions();
@@ -948,6 +949,7 @@ void GameModel::SetSaveFile(std::unique_ptr<SaveFile> newSave, bool invertInclud
 			new ErrorMessage("Cannot open", String::Build("This simulation needs more memory than the limit of ", GetWorldMemoryLimit(), " MB, see World memory in the settings."));
 		}
 		Client::Ref().OverwriteAuthorInfo(saveData->authors);
+		CommandInterface::Ref().ApplyModData(saveData->modData);
 	}
 
 	notifySaveChanged();

@@ -671,6 +671,17 @@ void GameSave::readOPS(const std::vector<char> &data)
 	copyIfBool(b, "aheat_enable", aheatEnable);
 	copyIfBool(b, "waterEEnabled", waterEEnabled);
 	copyIfBool(b, "physicsFixes", physicsFixes);
+	modData.clear();
+	if (auto *modDataNode = getIfType(b, "modData", Bson::Type::objectValue))
+	{
+		for (auto &[ name, node ] : modDataNode->As<Bson::Object>())
+		{
+			if (node.Is<Bson::User>())
+			{
+				modData[name] = node.As<Bson::User>();
+			}
+		}
+	}
 	copyIfBool(b, "paused", paused);
 	copyIfInt32(b, "gravityMode", gravityMode);
 	copyIfFloat(b, "customGravityX", customGravityX);
@@ -2630,6 +2641,14 @@ std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 	if (physicsFixes)
 	{
 		b["physicsFixes"] = true;
+	}
+	if (modData.size())
+	{
+		auto &modDataNode = (b["modData"] = Bson::Type::objectValue);
+		for (auto &[ name, data ] : modData)
+		{
+			modDataNode[name] = data;
+		}
 	}
 	b["convectionMode"] = convectionMode;
 	b["edgeMode"] = edgeMode;

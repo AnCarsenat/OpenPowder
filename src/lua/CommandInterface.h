@@ -2,6 +2,7 @@
 #include "CommandInterfacePtr.h"
 #include "common/ExplicitSingleton.h"
 #include "common/String.h"
+#include "client/GameSave.h"
 #include "gui/game/GameControllerEvents.h"
 #include "Mods.h"
 #include "TPTSTypes.h"
@@ -66,6 +67,9 @@ public:
 	std::vector<ModRisk> StartMod(ByteString name, bool acceptRisks);
 	void StopMod(ByteString name);
 	void RunShortcut(int action);
+	// What mods keep in saves: asked for when the world is saved, given back when another one is there.
+	void CollectModData(GameSave::ModData &data);
+	void ApplyModData(const GameSave::ModData &data);
 
 	static CommandInterfacePtr Create(GameController *newGameController, GameModel *newGameModel);
 };

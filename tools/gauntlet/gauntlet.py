@@ -9,7 +9,7 @@ The game is compared with a build of the official commit named in reference_comm
 use. Nothing touches your saves or settings: each check runs in its own folder, without a window or network.
 Linux only. Needs meson, ninja, git, a C compiler and what the game itself needs.
 """
-import argparse, concurrent.futures, json, os, re, shutil, subprocess, sys, time
+import argparse, bz2, concurrent.futures, json, os, re, shutil, struct, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -278,6 +278,57 @@ class Gauntlet:
         self.expect("mod_shortcuts", "key ", files={"mods/keys.lua": TESTS / "mods" / "keys.lua"},
             prefs={"Mods": {"Enabled": ["keys"]}, "KeyBindings": {"Mod_keys_chosen": ["Alt+U"]}})
 
+    def check_mod_data(self):
+        """data that mods keep in saves, also in the official game, without the mod, and when it is damaged"""
+        mod = {"mods/data.lua": TESTS / "mods" / "data.lua"}
+        on = {"Mods": {"Enabled": ["data"]}}
+        self.expect("mod_data", "data ", files=mod, prefs=on)
+        save = self.work / "runs" / "mod_data" / "Saves" / "one.cps"
+
+        def opened(name, save, game=None, **kwargs):
+            out, folder = self.run("mod_data-" + name, game or self.game, "mod_data.lua", files={"saved.cps": save, **mod}, arguments=("open", "saved.cps"), T_OPEN=1, **kwargs)
+            return [l for l in out if l.startswith(("data ", "Data: "))], folder
+
+        def expect(name, out, wanted):
+            if out != wanted:
+                raise Failed(f"{name}: got {out}, not {wanted}")
+
+        got = "data got {12=inf,list={1=1.5,2=-2,3=a\\0b,4={no=false,yes=true}},visits=2}"
+        fine = "data opened parts 1 error nil"
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            with_mod = pool.submit(opened, "open", save, prefs=on)
+            official = pool.submit(opened, "official", save, self.reference)
+            # opened and saved again without the mod
+            again = "wait 40\nmove 60 416\nwait 2\nmdown 1\nmup 1\nwait 10\ntext x\nwait 5\nkey Return\nwait 15\nkey Return\nwait 5\nkey Q\nwait 100\n"
+            without = pool.submit(opened, "without", save, script=again, T_SAVE=1)
+            expect("with the mod", with_mod.result()[0], [got, fine])
+            expect("official game", official.result()[0], [fine])
+            out, folder = without.result()
+            expect("without the mod", out, [fine])
+            resaved = next(p for p in (folder / "Saves").iterdir())
+            expect("saved without the mod", opened("resaved", resaved, prefs=on)[0], [got, fine])
+
+            raw = save.read_bytes()
+            text = bz2.decompress(raw[12:])
+            begin = text.index(b"\5data\0", text.index(b"modData\0")) + 11 # after the size and the kind of the bytes
+            end = text.index(b"ee", begin) + 2
+            twelve = b"n" + struct.pack("<d", 12)
+            damaged = {
+                "nan": text.replace(twelve, b"n" + b"\xff" * 8),
+                "length": text.replace(b"s" + struct.pack("<I", 6) + b"visits", b"s" + b"\xff" * 4 + b"visits"),
+                "nested": text[:begin] + b"t" * (end - begin) + text[end:],
+                "letter": text[:begin] + b"x" + text[begin + 1:],
+            }
+            jobs = {}
+            for name, changed in damaged.items():
+                if changed == text or len(changed) != len(text):
+                    raise Failed(f"{name}: this check did not damage the save")
+                path = self.work / "runs" / "mod_data" / f"{name}.cps"
+                path.write_bytes(raw[:12] + bz2.compress(changed))
+                jobs[name] = pool.submit(opened, name, path, prefs=on)
+            for name, job in jobs.items():
+                expect(name, job.result()[0], ["Data: the data in this save is damaged", "data got nil", fine])
+
     def check_script_buttons(self):
         """buttons of scripts do not cover each other"""
         self.expect("script_buttons", ("pos", "click", "parts"))
@@ -378,7 +429,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods mod_shortcuts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods mod_shortcuts mod_data script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

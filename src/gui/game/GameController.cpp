@@ -1270,10 +1270,21 @@ void GameController::OpenSearch(String searchText)
 	ui::Engine::Ref().ShowWindow(search->GetView());
 }
 
+std::unique_ptr<GameSave> GameController::SaveWorld()
+{
+	auto *sim = gameModel->GetSimulation();
+	auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), sim->res.OriginRect());
+	if (gameSave)
+	{
+		commandInterface->CollectModData(gameSave->modData);
+	}
+	return gameSave;
+}
+
 void GameController::OpenLocalSaveWindow(bool asCurrent)
 {
 	Simulation * sim = gameModel->GetSimulation();
-	auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), sim->res.OriginRect());
+	auto gameSave = SaveWorld();
 	if(!gameSave)
 	{
 		new ErrorMessage("Error", "Unable to build save.");
@@ -1658,8 +1669,7 @@ void GameController::OpenSaveWindow()
 	auto user = gameModel->GetUser();
 	if (user)
 	{
-		Simulation * sim = gameModel->GetSimulation();
-		auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), sim->res.OriginRect());
+		auto gameSave = SaveWorld();
 		if(!gameSave)
 		{
 			new ErrorMessage("Error", "Unable to build save.");
@@ -1705,8 +1715,7 @@ void GameController::SaveAsCurrent()
 	auto user = gameModel->GetUser();
 	if (gameModel->GetSave() && gameModel->GetSave()->IsOwn())
 	{
-		Simulation * sim = gameModel->GetSimulation();
-		auto gameSave = sim->Save(gameModel->GetIncludePressure() != gameView->ShiftBehaviour(), sim->res.OriginRect());
+		auto gameSave = SaveWorld();
 		if(!gameSave)
 		{
 			new ErrorMessage("Error", "Unable to build save.");
@@ -1763,6 +1772,7 @@ void GameController::ClearSim()
 	HistorySnapshot();
 	gameModel->SetSave(nullptr, false);
 	gameModel->ClearSimulation();
+	commandInterface->ApplyModData({});
 }
 
 String GameController::ElementResolve(int type, int ctype)

@@ -239,6 +239,7 @@ public:
 	void SetToolIndex(ByteString identifier, std::optional<int> index);
 	void InitCommandInterface();
 	void RunShortcut(KeyAction action); // of a script
+	std::unique_ptr<GameSave> SaveWorld(); // all of it, with what mods want to keep
 
 	FrameTime *GetFrameTime() const;
 };
