@@ -65,6 +65,7 @@ public:
 	// Also reloads. Does nothing but return the risks if there are any that the user has not accepted yet.
 	std::vector<ModRisk> StartMod(ByteString name, bool acceptRisks);
 	void StopMod(ByteString name);
+	void RunShortcut(int action);
 
 	static CommandInterfacePtr Create(GameController *newGameController, GameModel *newGameModel);
 };

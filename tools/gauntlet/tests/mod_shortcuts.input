@@ -1,0 +1,20 @@
+wait 10
+key M ctrl shift
+key M
+key J
+key U alt
+key C ctrl
+key O
+key T
+key M ctrl shift
+key T
+key E
+key V
+wait 5
+key M ctrl shift
+key X
+wait 5
+key M ctrl shift
+wait 5
+key Q
+wait 100

@@ -1,13 +1,13 @@
 #pragma once
 #include "common/ExplicitSingleton.h"
 #include "common/String.h"
-#include <array>
+#include <map>
 #include <optional>
 #include <vector>
 
 // Everything that can be done with a key press in the main window. The order is the order of the
 // table in KeyBindings.cpp, which is also the order in which they are listed in the settings.
-enum KeyAction
+enum KeyAction : int // those of scripts begin at keyActionMax, see KeyBindings::Add
 {
 	keyActionPause,
 	keyActionFrameStep,
@@ -122,9 +122,12 @@ public:
 	};
 
 private:
-	std::array<Chords, keyActionMax> bindings;
+	std::map<KeyAction, Chords> bindings;
+	std::map<KeyAction, ActionInfo> added;
+	int nextAdded = keyActionMax;
 
 	void Save(KeyAction action);
+	Chords WithoutTaken(KeyAction action, const Chords &chords) const;
 
 public:
 	KeyBindings();
@@ -134,8 +137,18 @@ public:
 
 	const Chords &Get(KeyAction action) const
 	{
-		return bindings[action];
+		return bindings.at(action);
 	}
+
+	// All actions, in the order in which they are listed in the settings.
+	std::vector<KeyAction> GetActions() const;
+
+	// For actions of scripts. Keys that already do something else are not taken away from that.
+	KeyAction Add(ActionInfo info);
+	void Remove(KeyAction action);
+
+	// The action that the chord is bound to in the context of this action, if that is a different one.
+	std::optional<KeyAction> TakenBy(KeyAction action, KeyChord chord) const;
 
 	// Takes the chord away from the action that has it in the same context, if any, and returns that action.
 	std::optional<KeyAction> Bind(KeyAction action, int index, KeyChord chord);

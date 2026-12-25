@@ -273,6 +273,11 @@ class Gauntlet:
         self.expect("mods", "mod ", files={"mods/" + f: TESTS / "mods" / f for f in ("alpha/main.lua", "alpha/util.lua", "broken.lua", "late.lua", "off.lua", "risky.lua")},
             prefs={"Mods": {"Enabled": ["alpha", "broken", "late", "gone"]}})
 
+    def check_mod_shortcuts(self):
+        """shortcuts that mods define, and other scripts that see the keys first"""
+        self.expect("mod_shortcuts", "key ", files={"mods/keys.lua": TESTS / "mods" / "keys.lua"},
+            prefs={"Mods": {"Enabled": ["keys"]}, "KeyBindings": {"Mod_keys_chosen": ["Alt+U"]}})
+
     def check_script_buttons(self):
         """buttons of scripts do not cover each other"""
         self.expect("script_buttons", ("pos", "click", "parts"))
@@ -373,7 +378,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods mod_shortcuts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

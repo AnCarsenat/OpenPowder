@@ -43,3 +43,18 @@ this and asks. It asks again when a changed mod has new ones.
 This is a warning and not a protection. It reads the text of the script, so it finds neither calls that are hidden on
 purpose nor what a script downloads later. It only looks at the folder `mods`, not at `autorun.lua` or at scripts of the
 Script Manager.
+
+## Shortcuts
+
+```lua
+mods.shortcut("open", "Open the window", "Ctrl+M", function()
+	-- ...
+end)
+```
+
+The shortcut is listed under Settings, Key bindings, where the user can choose other keys. The first argument identifies
+it and should stay the same. Keys are written like `F6`, `Ctrl+Shift+M` or `Alt+Left`; letters are those printed on the
+key. `nil` stands for no key. If the key already does something else, the shortcut has none until the user chooses one.
+
+Every key press is still sent to `event.register(event.KEYPRESS, ...)` first. If a handler returns `false`, shortcuts do
+not see it.

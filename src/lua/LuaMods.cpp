@@ -3,6 +3,7 @@
 #include "LuaScriptInterface.h"
 #include "common/platform/Platform.h"
 #include "gui/game/GameModel.h"
+#include "gui/game/KeyBindings.h"
 #include "gui/game/GameView.h"
 #include "gui/interface/Component.h"
 #include "prefs/GlobalPrefs.h"
@@ -350,6 +351,11 @@ void LuaScriptInterface::UnloadMod(const ByteString &name)
 			CallForMod(LuaTools::Free, tool);
 		}
 	}
+	for (auto action : mod.shortcuts)
+	{
+		shortcuts.erase(action);
+		KeyBindings::Ref().Remove(KeyAction(action));
+	}
 	for (auto id : mod.elements)
 	{
 		if (SimulationData::CRef().IsElement(id))
@@ -377,7 +383,11 @@ void LuaScriptInterface::LoadMod(const ByteString &name)
 		mod.error = "Cannot read " + path.FromUtf8();
 		return;
 	}
+	ModInfo info;
+	info.title = name.FromUtf8();
+	ReadDescription(info, *source);
 	mod.name = name;
+	mod.title = info.title;
 	mod.loaded = true;
 	auto fail = [this, &name] {
 		auto error = LuaGetError();
@@ -552,6 +562,21 @@ void CommandInterface::StopMod(ByteString name)
 	RemoveLostParticles(lsi->sim, elements);
 }
 
+void CommandInterface::RunShortcut(int action)
+{
+	auto *lsi = static_cast<LuaScriptInterface *>(this);
+	auto it = lsi->shortcuts.find(action);
+	if (it == lsi->shortcuts.end())
+	{
+		return;
+	}
+	it->second.Push(lsi->L);
+	if (tpt_lua_pcall(lsi->L, 0, 0, 0, eventTraitInterface))
+	{
+		Log(LogError, LuaGetError());
+	}
+}
+
 static void PushRisks(lua_State *L, const std::vector<ModRisk> &risks)
 {
 	lua_newtable(L);
@@ -645,6 +670,54 @@ static int onUnload(lua_State *L)
 	return 0;
 }
 
+static int shortcut(lua_State *L)
+{
+	auto *lsi = GetLSI();
+	lsi->AssertInterfaceEvent();
+	auto id = tpt_lua_checkByteString(L, 1);
+	auto description = tpt_lua_checkString(L, 2);
+	auto keys = tpt_lua_optByteString(L, 3);
+	luaL_checktype(L, 4, LUA_TFUNCTION);
+	KeyBindings::ActionInfo info;
+	if (keys.size())
+	{
+		auto chord = KeyChord::Parse(keys);
+		if (!chord)
+		{
+			return luaL_error(L, "There is no key called %s", keys.c_str());
+		}
+		info.defaults.push_back(*chord);
+	}
+	auto *mod = lsi->CurrentMod(L);
+	info.id = ByteString::Build("Mod_", mod ? mod->name : ByteString(""), "_", id);
+	std::replace(info.id.begin(), info.id.end(), '.', '_'); // this would separate levels in the preferences
+	info.description = (mod ? mod->title : String("Script")) + ": " + description;
+	info.context = keyContextGame;
+
+	auto &keyBindings = KeyBindings::Ref();
+	for (auto &[ action, function ] : lsi->shortcuts)
+	{
+		if (KeyBindings::GetInfo(KeyAction(action)).id == info.id)
+		{
+			return luaL_error(L, "There is a shortcut called %s already", id.c_str());
+		}
+	}
+	auto action = keyBindings.Add(info);
+	lsi->shortcuts[action].Assign(L, 4);
+	if (mod)
+	{
+		mod->shortcuts.insert(action);
+	}
+	for (auto &chord : info.defaults)
+	{
+		if (auto other = keyBindings.TakenBy(action, chord); other && keyBindings.Get(action).empty())
+		{
+			lsi->Log(CommandInterface::LogNotice, info.description + ": " + KeyBindings::ChordName(action, chord) + " is taken by " + KeyBindings::GetInfo(*other).description + ", choose a key in the settings");
+		}
+	}
+	return 0;
+}
+
 void LuaMods::Open(lua_State *L)
 {
 	static const luaL_Reg reg[] = {
@@ -654,6 +727,7 @@ void LuaMods::Open(lua_State *L)
 		LFUNC(stop),
 		LFUNC(check),
 		LFUNC(onUnload),
+		LFUNC(shortcut),
 #undef LFUNC
 		{ "reload", start },
 		{ nullptr, nullptr }

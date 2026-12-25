@@ -2,6 +2,7 @@
 #include "gui/game/KeyBindings.h"
 #include "gui/interface/Window.h"
 #include <array>
+#include <map>
 
 namespace ui
 {
@@ -20,7 +21,7 @@ class KeyBindingsView : public ui::Window
 		bool operator ==(const Slot &) const = default;
 	};
 
-	std::array<std::array<ui::Button *, KeyBindings::maxChords>, keyActionMax> buttons{};
+	std::map<KeyAction, std::array<ui::Button *, KeyBindings::maxChords>> buttons;
 	ui::Label *status{};
 	std::optional<Slot> capturing;
 

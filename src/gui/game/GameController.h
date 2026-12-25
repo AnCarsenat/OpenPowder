@@ -1,4 +1,5 @@
 #pragma once
+#include "KeyBindings.h"
 #include "lua/CommandInterfacePtr.h"
 #include "client/ClientListener.h"
 #include "client/StartupInfo.h"
@@ -237,6 +238,7 @@ public:
 
 	void SetToolIndex(ByteString identifier, std::optional<int> index);
 	void InitCommandInterface();
+	void RunShortcut(KeyAction action); // of a script
 
 	FrameTime *GetFrameTime() const;
 };
