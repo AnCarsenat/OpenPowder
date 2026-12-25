@@ -792,9 +792,18 @@ void GameController::Blur()
 	gameModel->frameTime.reset();
 }
 
+void GameController::NotifyClose()
+{
+	if (!closeNotified)
+	{
+		closeNotified = true;
+		commandInterface->HandleEvent(CloseEvent{});
+	}
+}
+
 void GameController::Exit()
 {
-	commandInterface->HandleEvent(CloseEvent{});
+	NotifyClose();
 	gameView->CloseActiveWindow();
 	HasDone = true;
 }

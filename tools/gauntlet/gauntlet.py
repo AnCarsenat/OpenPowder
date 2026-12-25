@@ -237,6 +237,10 @@ class Gauntlet:
         """building outside of the world makes it bigger and changes nothing else"""
         self.expect("grow", "size=")
 
+    def check_fixes(self):
+        """bugs of the official game that are fixed here"""
+        self.expect("fixes", ("ctype", "sign", "close"))
+
     def check_saves(self):
         """saves go both ways between this and the official game"""
         (a, fa), (b, fb) = self.pair("save-write", "save_write.lua")
@@ -295,7 +299,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow saves large_world resize bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow fixes saves large_world resize bounds".split()
 
     def step(self, name, function):
         start = time.time()
@@ -333,7 +337,7 @@ def main():
     parser.add_argument("--loop", action="store_true", help="after a failure wait for a change and run again, until everything passes")
     parser.add_argument("--only", help="checks to run, comma separated")
     parser.add_argument("--list", action="store_true", help="list the checks")
-    parser.add_argument("--accept", action="store_true", help="store what azerty, zoom, and grow print now as the expected result; review the difference before committing it")
+    parser.add_argument("--accept", action="store_true", help="store what azerty, zoom, grow, and fixes print now as the expected result; review the difference before committing it")
     parser.add_argument("--base", default="origin/master", help="branch to compare whitespace with")
     parser.add_argument("--work", default=ROOT / "build-gauntlet", help="folder for builds and results")
     parser.add_argument("--meson", default=os.environ.get("MESON", "meson"), help="how to run meson")

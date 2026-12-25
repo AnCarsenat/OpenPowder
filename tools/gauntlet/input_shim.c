@@ -36,6 +36,7 @@ int SDL_PollEvent(SDL_Event *out){
   char c[32]="",a[64]="",b[64]=""; sscanf(l,"%31s %63s %63[^\n]",c,a,b);
   if(!strcmp(c,"wait")){waitn=atoi(a);return 0;}
   if(!strcmp(c,"quit")){_exit(0);}
+  if(!strcmp(c,"close")){memset(out,0,sizeof *out);out->type=SDL_QUIT;return 1;}
   waitn=2;
   if(!strcmp(c,"shot")){snprintf(shot,256,"%s",a);waitn=6;return 0;}
   SDL_Keymod m=0; if(strstr(b,"ctrl"))m|=KMOD_LCTRL; if(strstr(b,"shift"))m|=KMOD_LSHIFT; if(strstr(b,"alt"))m|=KMOD_LALT;

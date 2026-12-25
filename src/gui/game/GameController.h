@@ -84,6 +84,7 @@ public:
 	};
 
 	bool HasDone;
+	bool closeNotified = false;
 	GameController();
 	~GameController();
 	GameView * GetView();
@@ -103,6 +104,7 @@ public:
 	void Tick();
 	void Blur();
 	void Exit();
+	void NotifyClose(); // tells scripts that the game is about to close, once
 
 	void Install();
 
