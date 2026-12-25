@@ -1,0 +1,21 @@
+data clear
+data got nil
+data reload
+data got {12=inf,list={1=1.5,2=-2,3=a\0b,4={no=false,yes=true}},visits=1}
+data got {12=inf,list={1=1.5,2=-2,3=a\0b,4={no=false,yes=true}},visits=2}
+data got {12=inf,list={1=1.5,2=-2,3=a\0b,4={no=false,yes=true}},visits=2}
+data reload
+data got {12=inf,list={1=1.5,2=-2,3=a\0b,4={no=false,yes=true}},visits=3}
+data bad true
+data got {12=inf,list={1=1.5,2=-2,3=a\0b,4={no=false,yes=true}},visits=3}
+data error Not saved: cannot store a function
+data bad false
+data loop true
+data got {12=inf,list={1=1.5,2=-2,3=a\0b,4={no=false,yes=true}},visits=3}
+data error Not saved: tables are nested too deep, or contain themselves
+data loop false
+data none true
+data got nil
+data none false
+data clear
+data got nil

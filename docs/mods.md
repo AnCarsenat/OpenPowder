@@ -58,3 +58,22 @@ key. `nil` stands for no key. If the key already does something else, the shortc
 
 Every key press is still sent to `event.register(event.KEYPRESS, ...)` first. If a handler returns `false`, shortcuts do
 not see it.
+
+## Data in saves
+
+```lua
+local score = 0
+mods.saveData(function()
+	return { score = score }
+end, function(data)
+	score = data and data.score or 0
+end)
+```
+
+The first function is called when the user saves the world, locally or online, and returns what to keep: a table, string,
+number or boolean, up to 1 MB, or `nil` for nothing. Tables can contain the same. The second function is called with a
+copy of that when a save is opened or reloaded, with `nil` if there is nothing in it for this mod, and after the mod
+itself was reloaded.
+
+Someone who opens the save without the mod keeps the data when saving again in OpenPowder. The official game ignores it,
+and it is lost when the world is saved there. Stamps, copying and undo leave the data alone.

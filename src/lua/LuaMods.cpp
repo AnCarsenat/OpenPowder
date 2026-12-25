@@ -309,6 +309,7 @@ void LuaScriptInterface::UnloadMod(const ByteString &name)
 		return;
 	}
 	auto &mod = it->second;
+	AskForData(mod); // for when it is loaded again
 	for (auto &function : mod.onUnload)
 	{
 		function.Push(L);
@@ -478,6 +479,95 @@ void LuaScriptInterface::RunModRequests()
 		else
 		{
 			StopMod(name);
+		}
+	}
+	for (auto &[ name, mod ] : mods)
+	{
+		if (mod.loadPending)
+		{
+			GiveData(mod);
+		}
+	}
+}
+
+void LuaScriptInterface::AskForData(Mod &mod)
+{
+	if (!mod.save)
+	{
+		return;
+	}
+	mod.save.Push(L);
+	if (tpt_lua_pcall(L, 0, 1, 0, eventTraitInterface))
+	{
+		Log(LogError, LuaGetError());
+		return; // what was there before is better than nothing
+	}
+	if (lua_isnil(L, -1))
+	{
+		worldData.erase(mod.name);
+	}
+	else
+	{
+		std::vector<unsigned char> data;
+		if (auto error = PackModData(L, lua_gettop(L), data))
+		{
+			mod.error = "Not saved: " + *error;
+			Log(LogNotice, mod.title + ": " + mod.error);
+		}
+		else
+		{
+			worldData[mod.name] = data;
+		}
+	}
+	lua_pop(L, 1);
+}
+
+void LuaScriptInterface::GiveData(Mod &mod)
+{
+	mod.loadPending = false;
+	if (!mod.load)
+	{
+		return;
+	}
+	mod.load.Push(L);
+	auto it = worldData.find(mod.name);
+	if (it == worldData.end())
+	{
+		lua_pushnil(L);
+	}
+	else if (!UnpackModData(L, it->second))
+	{
+		Log(LogNotice, mod.title + ": the data in this save is damaged");
+		lua_pushnil(L);
+	}
+	if (tpt_lua_pcall(L, 1, 0, 0, eventTraitInterface))
+	{
+		Log(LogError, LuaGetError());
+	}
+}
+
+void CommandInterface::CollectModData(GameSave::ModData &data)
+{
+	auto *lsi = static_cast<LuaScriptInterface *>(this);
+	for (auto &[ name, mod ] : lsi->mods)
+	{
+		if (mod.loaded)
+		{
+			lsi->AskForData(mod);
+		}
+	}
+	data = lsi->worldData;
+}
+
+void CommandInterface::ApplyModData(const GameSave::ModData &data)
+{
+	auto *lsi = static_cast<LuaScriptInterface *>(this);
+	lsi->worldData = data;
+	for (auto &[ name, mod ] : lsi->mods)
+	{
+		if (mod.loaded)
+		{
+			lsi->GiveData(mod);
 		}
 	}
 }
@@ -718,6 +808,23 @@ static int shortcut(lua_State *L)
 	return 0;
 }
 
+static int saveData(lua_State *L)
+{
+	auto *lsi = GetLSI();
+	lsi->AssertInterfaceEvent();
+	luaL_checktype(L, 1, LUA_TFUNCTION);
+	luaL_checktype(L, 2, LUA_TFUNCTION);
+	auto *mod = lsi->CurrentMod(L);
+	if (!mod)
+	{
+		return luaL_error(L, "only mods can keep data in saves");
+	}
+	mod->save.Assign(L, 1);
+	mod->load.Assign(L, 2);
+	mod->loadPending = lsi->HasWorldData(mod->name);
+	return 0;
+}
+
 void LuaMods::Open(lua_State *L)
 {
 	static const luaL_Reg reg[] = {
@@ -728,6 +835,7 @@ void LuaMods::Open(lua_State *L)
 		LFUNC(check),
 		LFUNC(onUnload),
 		LFUNC(shortcut),
+		LFUNC(saveData),
 #undef LFUNC
 		{ "reload", start },
 		{ nullptr, nullptr }

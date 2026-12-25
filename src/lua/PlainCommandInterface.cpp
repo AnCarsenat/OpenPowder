@@ -67,3 +67,11 @@ void CommandInterface::NoteError(const String &message)
 void CommandInterface::RunShortcut(int action)
 {
 }
+
+void CommandInterface::CollectModData(GameSave::ModData &data)
+{
+}
+
+void CommandInterface::ApplyModData(const GameSave::ModData &data)
+{
+}

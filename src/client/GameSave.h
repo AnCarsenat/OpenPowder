@@ -11,6 +11,7 @@
 #include "Misc.h"
 #include "SimulationConfig.h"
 #include <algorithm>
+#include <map>
 #include <vector>
 #include <array>
 #include <json/json.h>
@@ -119,6 +120,10 @@ public:
 	int convectionMode = AIRC_LEGACY;
 	int edgeMode = 0;
 	bool wantAuthors = true;
+
+	// What mods want to keep in the save, by their name. Unknown to the official game, which ignores it.
+	using ModData = std::map<ByteString, std::vector<unsigned char>>;
+	ModData modData;
 
 	MissingElements missingElements;
 
