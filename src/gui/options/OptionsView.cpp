@@ -251,7 +251,7 @@ OptionsView::OptionsView() : ui::Window(ui::Point(-1, -1), ui::Point(320, 340))
 	waterEqualisation = addCheckbox(0, "Water equalisation \bgIntroduced in version 61", "May cause poor performance with a lot of water", [this] {
 		c->SetWaterEqualisation(waterEqualisation->GetChecked());
 	});
-	physicsFixes = addCheckbox(0, "Physics fixes \bgOnly in OpenPowder", "Less biased air, gravity that adds up, LITH used up by water. Saves act differently in the official game", [this] {
+	physicsFixes = addCheckbox(0, "Physics fixes \bgOnly in OpenPowder", "Less biased air, gravity that adds up, LITH used up by water, stickmen that climb steps and stay out of walls. Saves act differently in the official game", [this] {
 		c->SetPhysicsFixes(physicsFixes->GetChecked());
 	});
 	airMode = addDropDown("Air simulation mode", {

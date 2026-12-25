@@ -294,6 +294,7 @@ public:
 	int find_next_boundary(int pt, int *x, int *y, int dm, int *em, bool reverse) const;
 	void photoelectric_effect(int nx, int ny);
 	int do_move(int i, int x, int y, float nxf, float nyf);
+	void MoveStickmanHead(int i, int x, int y);
 	bool move(int i, int x, int y, float nxf, float nyf);
 	int try_move(int i, int x, int y, int nx, int ny);
 	int eval_move(int pt, int nx, int ny, unsigned *rr) const;

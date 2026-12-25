@@ -1,0 +1,5 @@
+wait 5
+down Right
+wait 420
+down Up
+wait 100000

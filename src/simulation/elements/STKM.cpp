@@ -1,3 +1,4 @@
+#include <optional>
 #include "simulation/ElementCommon.h"
 #include "common/RasterGeometry.h"
 #include "STKM.h"
@@ -321,6 +322,27 @@ bool collide(Simulation* sim, int t, Vec2<float> prev, Vec2<float>& curr, bool m
 	}
 
 	return false;
+}
+
+static bool isFree(Simulation *sim, int t, Vec2<float> pos)
+{
+	return VecInBounds(sim, pos) && sim->eval_move(t, int(pos.X), int(pos.Y), nullptr);
+}
+
+// If something in the direction of horizVec is in the way of a point, returns how much the point has to go up to get over it.
+static std::optional<int> edgeHeight(Simulation *sim, int t, Vec2<float> pos, Vec2<float> downVec, Vec2<float> horizVec, int maxHeight)
+{
+	if (isFree(sim, t, pos + horizVec))
+		return std::nullopt;
+	for (int height = 1; height <= maxHeight; height++)
+	{
+		auto above = pos - downVec*float(height);
+		if (!isFree(sim, t, above))
+			return std::nullopt;
+		if (isFree(sim, t, above + horizVec))
+			return height;
+	}
+	return std::nullopt;
 }
 
 // Check if a given position contains a liquid
@@ -677,6 +699,40 @@ int Element_STKM_movement(playerst *playerp, UPDATE_FUNC_ARGS)
 		}
 		else
 			collide(sim, t, playerp->legsp[j], playerp->legs[j], true, swimming || (j == lazyLeg));
+	}
+
+	if (sim->physicsFixes && direction)
+	{
+		// Lift feet that are in front of a low edge, instead of getting stuck there
+		bool canStep = !swimming && (!playerp->isJumping || lenVec({ parts[i].vx, parts[i].vy }) < 0.2f); // or hanging somewhere
+		for (int j = 1; j < 4 && canStep; j += 2)
+		{
+			const int maxLift = 2; // per frame
+			if (auto height = edgeHeight(sim, t, playerp->legs[j], downVec, horizVec, 6)) // legs are 11 long
+			{
+				playerp->legs[j] -= downVec*float(std::min(*height, maxLift));
+				if (*height <= maxLift)
+					playerp->legs[j] += horizVec;
+				playerp->legsp[j] = playerp->legs[j];
+			}
+		}
+
+		// Jump out of a liquid at its edge, or if the head already hangs over the edge
+		bool overEdge = false;
+		for (int distance = 1; distance <= 5; distance++)
+			overEdge = overEdge || !isFree(sim, t, dummyHead + downVec*float(distance));
+		if (immersedLimb && (playerp->comm&4) && (overEdge || edgeHeight(sim, t, dummyHead, downVec, horizVec, 8)))
+		{
+			swimming = false;
+			playerp->isSwimming = false;
+			playerp->isJumping = true;
+			playerp->jumpAllowed = false;
+			auto vel = horizVec*0.3f - downVec*1.5f;
+			parts[i].vx = vel.X;
+			parts[i].vy = vel.Y;
+			for (int j = 0; j < 4; j++)
+				playerp->legsp[j] = playerp->legs[j] - vel;
+		}
 	}
 
 	if (swimming)
