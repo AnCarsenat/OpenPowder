@@ -1008,7 +1008,8 @@ int Simulation::parts_avg(int ci, int ni,int t)
 
 void Parts::Reset()
 {
-	memset(data.data(), 0, sizeof(data));
+	// memory beyond the limit is never touched, so the system does not have to provide it
+	std::fill_n(data.data(), limit, Particle{});
 	active = 0;
 	pfree = -1;
 }
@@ -1033,12 +1034,15 @@ void Simulation::clear_sim(void)
 	memset(emap, 0, sizeof(emap));
 	parts.Reset();
 	NUM_PARTS = 0;
-	memset(pmap, 0, sizeof(pmap));
+	ClearMap(pmap);
 	memset(fvx, 0, sizeof(fvx));
 	memset(fvy, 0, sizeof(fvy));
-	memset(photons, 0, sizeof(photons));
+	ClearMap(photons);
 	memset(wireless, 0, sizeof(wireless));
-	memset(gol, 0, sizeof(gol));
+	for (int y = 0; y < yres; y++)
+	{
+		memset(&gol[y][0], 0, sizeof(gol[0][0]) * xres);
+	}
 	memset(portalp, 0, sizeof(portalp));
 	std::fill(fighters, fighters+MAX_FIGHTERS, fighterst{});
 	player = {};
@@ -1078,9 +1082,9 @@ void Simulation::SetWorldSize(Vec2<int> newCells)
 	{
 		return;
 	}
+	clear_sim(); // resets things that depend on the current size
 	auto gravityEnabled = bool(grav);
 	EnableNewtonianGravity(false);
-	clear_sim(); // before changing the size so everything outside the new bounds is cleared too
 	cells = newCells;
 	res = cells * CELL;
 	xcells = cells.X;
@@ -1088,7 +1092,7 @@ void Simulation::SetWorldSize(Vec2<int> newCells)
 	xres = res.X;
 	yres = res.Y;
 	parts.limit = xres * yres;
-	SetEdgeMode(edgeMode);
+	clear_sim();
 	EnableNewtonianGravity(gravityEnabled);
 }
 
@@ -2278,7 +2282,9 @@ Simulation::PlanMoveResult Simulation::PlanMove<false, const Simulation>(const S
 
 std::unique_ptr<Simulation> Simulation::Factory()
 {
-	return std::make_unique<SimulationImpl>();
+	// Not make_unique, which would also fill all of it with zeros: that takes time, and memory for the
+	// parts that only a larger world uses. The constructor and clear_sim initialize what is needed.
+	return std::make_unique_for_overwrite<SimulationImpl>();
 }
 
 SimulationImpl::Neighbourhood SimulationImpl::GetNeighbourhood(int i) const
@@ -3369,10 +3375,9 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 void Simulation::RecalcFreeParticles(bool do_life_dec)
 {
 	FrameTime::Span span(frameTime, "Simulation::RecalcFreeParticles");
-	// only the rows in use, the rest is always empty
-	memset(pmap, 0, sizeof(pmap[0]) * yres);
-	memset(pmap_count, 0, sizeof(pmap_count[0]) * yres);
-	memset(photons, 0, sizeof(photons[0]) * yres);
+	ClearMap(pmap);
+	ClearMap(pmap_count);
+	ClearMap(photons);
 
 	NUM_PARTS = 0;
 	auto &sd = SimulationData::CRef();

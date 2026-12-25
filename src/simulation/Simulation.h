@@ -86,7 +86,7 @@ public:
 	}
 };
 
-struct RenderableSimulation
+struct RenderableSimulationState
 {
 	// The size of the simulation. The maps below are big enough for MAXCELLS, only the
 	// top left part of them is used if the simulation is smaller. Change with SetWorldSize.
@@ -128,13 +128,48 @@ struct RenderableSimulation
 	unsigned char emap[MAX_YCELLS][MAX_XCELLS];
 
 	Parts parts;
-	int pmap[MAX_YRES][MAX_XRES];
-	int photons[MAX_YRES][MAX_XRES];
 
 	int aheat_enable = 0;
 	int edgeMode = EDGE_VOID;
 
 	bool useLuaCallbacks = false;
+};
+
+struct RenderableSimulation : public RenderableSimulationState
+{
+	int pmap[MAX_YRES][MAX_XRES];
+	int photons[MAX_YRES][MAX_XRES];
+
+	RenderableSimulation() = default;
+	RenderableSimulation(const RenderableSimulation &) = delete;
+
+	// Maps are as wide and high as the largest world. Clearing and copying happens in every frame, so
+	// these leave out the part that is not in use.
+	template<class Item>
+	void ClearMap(Item (&map)[MAX_YRES][MAX_XRES]) const
+	{
+		for (int y = 0; y < yres; y++)
+		{
+			std::fill_n(&map[y][0], xres, Item{});
+		}
+	}
+
+	template<class Item>
+	void CopyMap(const Item (&from)[MAX_YRES][MAX_XRES], Item (&to)[MAX_YRES][MAX_XRES]) const
+	{
+		for (int y = 0; y < yres; y++)
+		{
+			std::copy_n(&from[y][0], xres, &to[y][0]);
+		}
+	}
+
+	RenderableSimulation &operator =(const RenderableSimulation &other)
+	{
+		RenderableSimulationState::operator =(other);
+		CopyMap(other.pmap, pmap);
+		CopyMap(other.photons, photons);
+		return *this;
+	}
 };
 
 class Simulation : public RenderableSimulation
@@ -191,8 +226,8 @@ public:
 
 	// initialized very late >_>
 	int NUM_PARTS;
-	int sandcolour;
-	int sandcolour_interface;
+	int sandcolour = 0;
+	int sandcolour_interface = 0;
 
 	void Load(const GameSave *save, bool includePressure, Vec2<int> blockP); // block coordinates
 	std::unique_ptr<GameSave> Save(bool includePressure, Rect<int> partR); // particle coordinates

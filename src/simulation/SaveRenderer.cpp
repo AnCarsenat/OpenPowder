@@ -10,9 +10,6 @@
 
 SaveRenderer::SaveRenderer()
 {
-	sim = Simulation::Factory();
-	ren = std::make_unique<Renderer>();
-	ren->sim = sim.get();
 }
 
 SaveRenderer::~SaveRenderer() = default;
@@ -24,6 +21,13 @@ std::unique_ptr<VideoBuffer> SaveRenderer::Render(const GameSave *save, bool fir
 	std::shared_lock lk(sd.elementGraphicsMx);
 	std::lock_guard<std::mutex> gx(renderMutex);
 
+	if (!sim)
+	{
+		// large, so only if they are needed at all
+		sim = Simulation::Factory();
+		ren = std::make_unique<Renderer>();
+		ren->sim = sim.get();
+	}
 	ren->ApplySettings(rendererSettings);
 
 	sim->clear_sim();

@@ -31,6 +31,7 @@ RGB PressureToColour(float pres);
 class Renderer : private RendererSettings, public RasterDrawMethods<Renderer>
 {
 	RendererFrame video;
+	void ClearVideo();
 	std::array<pixel, RendererFrameSize.X * RendererFrameSize.Y> persistentVideo;
 	RendererFrame warpVideo;
 	RendererStats stats;

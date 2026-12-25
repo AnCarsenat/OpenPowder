@@ -1721,6 +1721,11 @@ void GameView::DrawWorld(Graphics *g, const pixel *world, int stride) const
 		if (camera.GetScale() >= 1.0)
 		{
 			auto *from = world + worldY1 * stride;
+			if (camera.GetScale() == 1.0)
+			{
+				std::copy_n(from + worldX[0], XRES, to);
+				continue;
+			}
 			for (int x = 0; x < XRES; ++x)
 			{
 				to[x] = from[worldX[x]];
@@ -2236,6 +2241,15 @@ void GameView::SetSaveButtonTooltips()
 		saveSimulationButton->SetToolTips("Re-upload the current simulation", "Upload a new simulation. Hold Ctrl to save offline.");
 }
 
+// both frames are of size RendererFrameSize, but only the part the simulation is in matters
+static void CopyFrame(const RendererFrame &from, pixel *to, const Simulation &sim)
+{
+	for (int y = 0; y < sim.yres; y++)
+	{
+		std::copy_n(from.RowIterator({ 0, y }), sim.xres + BARSIZE, to + y * RendererFrameSize.X);
+	}
+}
+
 void GameView::RenderSimulation(const RenderableSimulation &sim, bool handleEvents)
 {
 	ren->sim = &sim;
@@ -2275,7 +2289,7 @@ void GameView::OnDraw()
 			WaitForRendererThread();
 			AfterSimDraw(*sim);
 			rendererStats = ren->GetStats();
-			std::copy_n(ren->GetVideo().data(), RendererFrameSize.X * sim->yres, rendererThreadResult->data());
+			CopyFrame(ren->GetVideo(), rendererThreadResult->data(), *sim);
 			rendererFrame = rendererThreadResult.get();
 			DispatchRendererThread();
 		}
@@ -2290,7 +2304,7 @@ void GameView::OnDraw()
 		}
 	}
 
-	std::copy_n(rendererFrame->data(), rendererFrame->Size().X * sim->yres, worldGraphics->Data());
+	CopyFrame(*rendererFrame, worldGraphics->Data(), *sim);
 	// Everything that has a position in the simulation is drawn into worldGraphics, then the camera
 	// decides which part of it is shown.
 	auto *world = worldGraphics.get();
@@ -2863,7 +2877,7 @@ void GameView::StartRendererThread()
 		std::lock_guard lk(rendererThreadMx);
 		if (rendererThreadState == rendererThreadAbsent)
 		{
-			rendererThreadSim = std::make_unique<RenderableSimulation>();
+			rendererThreadSim = std::make_unique_for_overwrite<RenderableSimulation>();
 			rendererThreadResult = std::make_unique<RendererFrame>();
 			rendererThreadState = rendererThreadRunning;
 			start = true;

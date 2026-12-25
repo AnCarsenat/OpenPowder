@@ -14,7 +14,7 @@ sim.floodParts(800,300,elem.DEFAULT_PT_WATR); n=0; for _ in sim.parts() do n=n+1
 sim.takeSnapshot(); sim.worldSize(false); n=0; for _ in sim.parts() do n=n+1 end
 chk("shrink crops "..n,({sim.worldSize()})[1]==612 and n>=604*376); chk("shrink keeps",sim.partID(100,100)~=nil)
 sim.historyRestore(); chk("undo restores large",({sim.worldSize()})[1]==1020); n=0; for _ in sim.parts() do n=n+1 end; chk("undo content "..n,n==1012*632-144)
-sim.clearSim(); 
+sim.clearSim();
 sim.worldSize(true); sim.loadStamp(st,0,0); chk("stamp reload",sim.partID(1000,620)~=nil and sim.partID(100,100)~=nil and sim.wallMap(241,151)==8)
 sim.clearSim(); sim.worldSize(true)
 local seed=99; local function rnd(m) seed=(seed*1103515245+12345)%2147483648; return math.floor(seed/65536)%m end
