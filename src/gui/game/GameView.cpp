@@ -1540,7 +1540,7 @@ void GameView::DoKeyAction(KeyAction action, int scan)
 		SetDebugHUD(!GetDebugHUD());
 		break;
 	case keyActionReloadSimulation:
-		c->ReloadSim();
+		c->ReloadOrClearSim();
 		break;
 	case keyActionEdgeMode:
 		c->SetEdgeMode(c->GetEdgeMode() + 1);

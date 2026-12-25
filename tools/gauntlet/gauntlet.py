@@ -229,7 +229,7 @@ class Gauntlet:
         raise Failed(f"compare {', '.join(sorted(different))} in {a} and {b}")
 
     def check_shortcuts(self):
-        """default shortcuts do what they do in the official game"""
+        """default shortcuts do what they do in the official game, except for reloading"""
         (a, _), (b, _) = self.pair("shortcuts", "shortcuts.lua", script=(TESTS / "shortcuts.input").read_text())
         keep = re.compile(r"^(press|zoom=|grav=)")
         self.same("shortcuts", [l for l in a if keep.match(l)], [l for l in b if keep.match(l)])
@@ -261,7 +261,7 @@ class Gauntlet:
             raise Failed(f"a world that needs too much memory should be refused and leave everything as it is: {out[-3:]}")
 
     def check_reload(self):
-        """the reload button clears a simulation that started empty"""
+        """reloading a simulation that started empty clears it"""
         self.expect("reload", "parts=")
 
     def check_fixes(self):

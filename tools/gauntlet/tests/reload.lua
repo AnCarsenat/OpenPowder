@@ -1,5 +1,4 @@
--- The reload button empties a simulation that started empty, which can be undone. The shortcut does nothing
--- then, like in the official game. See reload.input.
+-- The reload button and its shortcuts empty a simulation that started empty, which can be undone. See reload.input.
 local last
 evt.register(evt.tick, function()
 	local count = 0

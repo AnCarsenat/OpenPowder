@@ -8,4 +8,8 @@ key z ctrl
 wait 10
 key F5
 wait 10
+key z ctrl
+wait 10
+key R ctrl
+wait 10
 quit
