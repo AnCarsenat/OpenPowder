@@ -1,0 +1,123 @@
+# Builds every pull request and every change of master, and runs the gauntlet (see CONTRIBUTING.md).
+# build.yaml is the workflow of the official game: it builds for everything it runs on, and makes releases.
+name: OpenPowder
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openpowder-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runs_on }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86-64
+            runs_on: ubuntu-22.04 # old on purpose, the result works on anything newer
+            shell: bash
+            arch: x86_64
+            platform: linux
+            libc: gnu
+            suffix: ''
+            separate_debug: 'yes'
+          - name: Windows x86-64
+            runs_on: windows-2022
+            shell: msys2 {0}
+            arch: x86_64
+            platform: windows
+            libc: mingw
+            suffix: .exe
+            separate_debug: 'yes'
+          - name: macOS arm64
+            runs_on: macos-15
+            shell: bash
+            arch: aarch64
+            platform: darwin
+            libc: macos
+            suffix: .dmg
+            separate_debug: 'no'
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - if: matrix.platform == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: strict
+          cache: true
+          install: git curl patch mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-meson python cmake p7zip jq
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+      - if: matrix.platform != 'windows'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+      - if: matrix.platform != 'windows'
+        run: python -m pip install meson ninja
+      - if: matrix.platform == 'darwin'
+        run: brew install bash coreutils
+      - run: bash -c './.github/build.sh'
+        env:
+          BSH_BUILD_PLATFORM: ${{ matrix.platform }}
+          BSH_HOST_ARCH: ${{ matrix.arch }}
+          BSH_HOST_PLATFORM: ${{ matrix.platform }}
+          BSH_HOST_LIBC: ${{ matrix.libc }}
+          BSH_STATIC_DYNAMIC: static
+          BSH_DEBUG_RELEASE: release
+          BSH_LINT: 'no'
+          RELEASE_NAME: dev
+          RELEASE_TYPE: dev
+          MOD_ID: '0'
+          PACKAGE_MODE: default
+          SEPARATE_DEBUG: ${{ matrix.separate_debug }}
+          ASSET_PATH: openpowder${{ matrix.suffix }}
+          DEBUG_ASSET_PATH: openpowder.dbg
+          # as in meson_options.txt
+          APP_NAME: OpenPowder
+          APP_COMMENT: Physics sandbox game
+          APP_EXE: openpowder
+          APP_ID: io.github.ancarsenat.OpenPowder
+          APP_DATA: The Powder Toy
+          APP_VENDOR: powdertoy
+      - uses: actions/upload-artifact@v6
+        with:
+          name: openpowder-${{ matrix.platform }}-${{ matrix.arch }}
+          path: build/openpowder${{ matrix.suffix }}
+          if-no-files-found: error
+
+  gauntlet:
+    name: Gauntlet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # the official version to compare with is in the history
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends meson ninja-build g++ pkg-config libluajit-5.1-dev libcurl4-openssl-dev libfftw3-dev libsdl2-dev libbz2-dev libjsoncpp-dev libpng-dev
+      - uses: actions/cache@v5
+        with:
+          path: build-gauntlet/reference-*
+          key: reference-${{ runner.os }}-24.04-${{ hashFiles('tools/gauntlet/reference_commit', 'tools/gauntlet/gauntlet.py') }}
+      # Not speed: other people's jobs run on the same computer.
+      - run: python3 tools/gauntlet/gauntlet.py --jobs 4 --only source,simulation,gravity,pixels,shortcuts,azerty,zoom,saves,large_world,resize,bounds
+      - if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gauntlet-results
+          path: build-gauntlet/runs

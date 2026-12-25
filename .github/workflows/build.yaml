@@ -1,18 +1,14 @@
 name: build
 
 on:
+  workflow_dispatch: # openpowder.yaml builds pull requests and master, for fewer platforms
   push:
-    branches:
-      - '*'
     tags:
       - 'mod*'
       - 'var*'
       - 'v*.*'
       - 'snapshot-*'
       - 'tptlibsdev-*'
-  pull_request:
-    branches:
-      - '*'
 
 jobs:
   prepare:
