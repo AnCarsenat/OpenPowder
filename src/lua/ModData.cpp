@@ -1,4 +1,5 @@
 #include "LuaScriptInterface.h"
+#include <algorithm>
 #include <bit>
 
 // What mods keep in saves. Saves come from strangers, so this has to be plain data and not something that is run, and
@@ -8,8 +9,7 @@
 //   t: keys and values in turn, and an e at the end
 //   T, F: nothing
 
-constexpr auto maxDepth = 32;
-constexpr auto maxSize = 1024 * 1024;
+constexpr auto maxDepth = 200; // of tables in tables
 
 template<class Uint>
 static void Append(std::vector<unsigned char> &data, Uint value)
@@ -20,16 +20,9 @@ static void Append(std::vector<unsigned char> &data, Uint value)
 	}
 }
 
-static std::optional<String> Pack(lua_State *L, int index, std::vector<unsigned char> &data, int depth)
+// The outer tables are those that the value is in.
+static std::optional<String> Pack(lua_State *L, int index, std::vector<unsigned char> &data, std::vector<const void *> &outer)
 {
-	if (depth > maxDepth)
-	{
-		return "tables are nested too deep, or contain themselves";
-	}
-	if (data.size() > maxSize)
-	{
-		return "more than 1 MB of data";
-	}
 	switch (lua_type(L, index))
 	{
 	case LUA_TBOOLEAN:
@@ -45,9 +38,9 @@ static std::optional<String> Pack(lua_State *L, int index, std::vector<unsigned 
 		{
 			size_t size;
 			auto *str = lua_tolstring(L, index, &size);
-			if (size > maxSize)
+			if (size > INT32_MAX)
 			{
-				return "more than 1 MB of data";
+				return "a string is longer than 2 GB";
 			}
 			data.push_back('s');
 			Append(data, uint32_t(size));
@@ -56,10 +49,19 @@ static std::optional<String> Pack(lua_State *L, int index, std::vector<unsigned 
 		break;
 
 	case LUA_TTABLE:
+		if (std::find(outer.begin(), outer.end(), lua_topointer(L, index)) != outer.end())
+		{
+			return "a table contains itself";
+		}
+		if (int(outer.size()) >= maxDepth)
+		{
+			return String::Build("tables are nested more than ", maxDepth, " deep");
+		}
 		if (!lua_checkstack(L, 4))
 		{
 			return "out of memory";
 		}
+		outer.push_back(lua_topointer(L, index));
 		data.push_back('t');
 		lua_pushnil(L);
 		while (lua_next(L, index))
@@ -67,7 +69,7 @@ static std::optional<String> Pack(lua_State *L, int index, std::vector<unsigned 
 			auto top = lua_gettop(L);
 			for (auto item : { top - 1, top })
 			{
-				if (auto error = Pack(L, item, data, depth + 1))
+				if (auto error = Pack(L, item, data, outer))
 				{
 					lua_pop(L, 2);
 					return error;
@@ -76,6 +78,7 @@ static std::optional<String> Pack(lua_State *L, int index, std::vector<unsigned 
 			lua_pop(L, 1);
 		}
 		data.push_back('e');
+		outer.pop_back();
 		break;
 
 	default:
@@ -87,12 +90,8 @@ static std::optional<String> Pack(lua_State *L, int index, std::vector<unsigned 
 std::optional<String> PackModData(lua_State *L, int index, std::vector<unsigned char> &data)
 {
 	data.clear();
-	auto error = Pack(L, index, data, 0);
-	if (!error && data.size() > maxSize)
-	{
-		return "more than 1 MB of data";
-	}
-	return error;
+	std::vector<const void *> outer;
+	return Pack(L, index, data, outer);
 }
 
 template<class Uint>
@@ -187,12 +186,20 @@ static bool Unpack(lua_State *L, std::span<const unsigned char> &data, int depth
 	return false;
 }
 
+static int ProtectedUnpack(lua_State *L)
+{
+	auto &data = *static_cast<std::span<const unsigned char> *>(lua_touserdata(L, 1));
+	return Unpack(L, data, 0) && data.empty() ? 1 : 0;
+}
+
 bool UnpackModData(lua_State *L, std::span<const unsigned char> data)
 {
-	auto top = lua_gettop(L);
-	if (data.size() > maxSize || !Unpack(L, data, 0) || data.size())
+	// Lua raises an error when it runs out of memory, which a save can make it do.
+	lua_pushcfunction(L, ProtectedUnpack);
+	lua_pushlightuserdata(L, &data);
+	if (lua_pcall(L, 1, 1, 0) || lua_isnil(L, -1))
 	{
-		lua_settop(L, top);
+		lua_pop(L, 1);
 		return false;
 	}
 	return true;
