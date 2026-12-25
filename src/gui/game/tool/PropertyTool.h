@@ -2,6 +2,7 @@
 #include "simulation/AccessProperty.h"
 #include "Tool.h"
 #include <optional>
+#include <vector>
 
 class GameModel;
 
@@ -10,7 +11,7 @@ class PropertyTool: public Tool
 public:
 	struct Configuration
 	{
-		AccessProperty changeProperty;
+		std::vector<AccessProperty> changeProperties; // not empty
 		String propertyValueStr;
 	};
 

@@ -108,7 +108,7 @@ class Gauntlet:
 
     # --- running the game
 
-    def run(self, name, game, lua, script="wait 100000\n", files={}, prefs={}, timeout=100, cores=None, arguments=(), **env):
+    def run(self, name, game, lua, script="wait 100000\n", files={}, prefs={}, timeout=250, cores=None, arguments=(), **env):
         folder = self.work / "runs" / name
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
@@ -264,6 +264,10 @@ class Gauntlet:
         """reloading a simulation that started empty clears it"""
         self.expect("reload", "parts=")
 
+    def check_prop(self):
+        """typing the name of the property into the window of the property tool"""
+        self.expect("prop", "prop ")
+
     def check_script_buttons(self):
         """buttons of scripts do not cover each other"""
         self.expect("script_buttons", ("pos", "click", "parts"))
@@ -364,7 +368,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

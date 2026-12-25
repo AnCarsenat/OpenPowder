@@ -75,7 +75,8 @@ static int update(UPDATE_FUNC_ARGS)
 	{
 		if (pmap[y][x] && ID(pmap[y][x]) == i)
 		{
-			sim->flood_prop(x, y, AccessProperty{ FIELD_TMP, 2 });
+			AccessProperty changeProperty{ FIELD_TMP, 2 };
+			sim->flood_prop(x, y, { &changeProperty, 1 });
 		}
 		parts[i].tmp = 2;
 	}

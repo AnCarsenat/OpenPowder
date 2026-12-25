@@ -57,6 +57,6 @@ int SDL_PollEvent(SDL_Event *out){
   if(!strcmp(c,"move")){mx=atoi(a);my=atoi(b);out->type=SDL_MOUSEMOTION;out->motion.x=mx;out->motion.y=my;return 1;}
   if(!strcmp(c,"mdown")||!strcmp(c,"mup")){out->type=c[1]=='d'?SDL_MOUSEBUTTONDOWN:SDL_MOUSEBUTTONUP;out->button.button=atoi(a);out->button.x=mx;out->button.y=my;return 1;}
   if(!strcmp(c,"wheel")){out->type=SDL_MOUSEWHEEL;out->wheel.y=atoi(a);return 1;}
-  if(!strcmp(c,"text")){out->type=SDL_TEXTINPUT;snprintf(out->text.text,32,"%s",a);return 1;}
+  if(!strcmp(c,"text")){out->type=SDL_TEXTINPUT;l[strcspn(l,"\n")]=0;snprintf(out->text.text,32,"%s",l+5);return 1;}
   return 0;
 }

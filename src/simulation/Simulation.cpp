@@ -520,7 +520,7 @@ CoordStack& Simulation::getCoordStackSingleton()
 	return cs;
 }
 
-int Simulation::flood_prop(int x, int y, const AccessProperty &changeProperty)
+int Simulation::flood_prop(int x, int y, std::span<const AccessProperty> changeProperties)
 {
 	int i, x1, x2, dy = 1;
 	int did_something = 0;
@@ -562,7 +562,11 @@ int Simulation::flood_prop(int x, int y, const AccessProperty &changeProperty)
 					i = photons[y][x];
 				if (!i)
 					continue;
-				changeProperty.Set(this, ID(i));
+				for (auto &changeProperty : changeProperties)
+				{
+					if (parts[ID(i)].type) // setting the type can remove it
+						changeProperty.Set(this, ID(i));
+				}
 				bitmap[(y*xres)+x] = 1;
 				did_something = 1;
 			}
