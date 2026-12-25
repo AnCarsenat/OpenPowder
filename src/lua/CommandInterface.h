@@ -3,6 +3,7 @@
 #include "common/ExplicitSingleton.h"
 #include "common/String.h"
 #include "gui/game/GameControllerEvents.h"
+#include "Mods.h"
 #include "TPTSTypes.h"
 #include <deque>
 #include <optional>
@@ -28,6 +29,7 @@ public:
 	enum LogType { LogError, LogWarning, LogNotice };
 	enum FormatType { FormatInt, FormatString, FormatChar, FormatFloat, FormatElement };
 	void Log(LogType type, String message);
+	void NoteError(const String &message); // finds out which mod it is from
 	//void AttachGameModel(GameModel * m);
 
 	void OnTick();
@@ -58,6 +60,11 @@ public:
 
 	void SetToolIndex(ByteString identifier, std::optional<int> index);
 	void RemoveComponents();
+
+	std::vector<ModInfo> GetMods();
+	// Also reloads. Does nothing but return the risks if there are any that the user has not accepted yet.
+	std::vector<ModRisk> StartMod(ByteString name, bool acceptRisks);
+	void StopMod(ByteString name);
 
 	static CommandInterfacePtr Create(GameController *newGameController, GameModel *newGameModel);
 };

@@ -296,6 +296,10 @@ static int addComponent(lua_State *L)
 			it->second.Assign(L, 1);
 			it->first->owner_ref = it->second;
 		}
+		if (auto *mod = lsi->CurrentMod(L))
+		{
+			lsi->componentOwners[luaComponent] = mod->name;
+		}
 		lsi->window->AddComponent(luaComponent->GetComponent());
 	}
 	return 0;
@@ -323,17 +327,22 @@ static int removeComponent(lua_State *L)
 		luaL_typerror(L, 1, "Component");
 	if(lsi->window && luaComponent)
 	{
-		ui::Component *component = luaComponent->GetComponent();
-		lsi->window->RemoveComponent(component);
-		auto it = lsi->grabbedComponents.find(luaComponent);
-		if (it != lsi->grabbedComponents.end())
-		{
-			it->second.Clear();
-			it->first->owner_ref = it->second;
-			lsi->grabbedComponents.erase(it);
-		}
+		lsi->RemoveComponent(luaComponent);
 	}
 	return 0;
+}
+
+void LuaScriptInterface::RemoveComponent(LuaComponent *luaComponent)
+{
+	componentOwners.erase(luaComponent);
+	window->RemoveComponent(luaComponent->GetComponent());
+	auto it = grabbedComponents.find(luaComponent);
+	if (it != grabbedComponents.end())
+	{
+		it->second.Clear();
+		it->first->owner_ref = it->second;
+		grabbedComponents.erase(it);
+	}
 }
 
 static int grabTextInput(lua_State *L)

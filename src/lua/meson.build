@@ -12,6 +12,7 @@ luaconsole_files = files(
 	'LuaInterface.cpp',
 	'LuaLabel.cpp',
 	'LuaMisc.cpp',
+	'LuaMods.cpp',
 	'LuaPlatform.cpp',
 	'LuaProgressBar.cpp',
 	'LuaRenderer.cpp',
@@ -23,6 +24,7 @@ luaconsole_files = files(
 	'LuaTextbox.cpp',
 	'LuaTools.cpp',
 	'LuaWindow.cpp',
+	'ModRisks.cpp',
 )
 if lua_variant != 'luajit'
 	luaconsole_files += files(

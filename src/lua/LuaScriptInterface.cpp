@@ -163,6 +163,7 @@ LuaScriptInterface::LuaScriptInterface(GameController *newGameController, GameMo
 	LuaHttp::Open(L);
 	LuaInterface::Open(L);
 	LuaMisc::Open(L);
+	LuaMods::Open(L);
 	LuaPlatform::Open(L);
 	LuaRenderer::Open(L);
 	LuaSimulation::Open(L);
@@ -212,6 +213,7 @@ void CommandInterface::Init()
 	{
 		lua_pop(lsi->L, 1);
 	}
+	lsi->InitMods();
 }
 
 int LuaScriptInterface::Autorun()
@@ -462,7 +464,24 @@ bool CommandInterface::HandleEvent(const GameControllerEvent &event)
 
 void LuaScriptInterface::AddEventHandler(int eventType, int stackIndex)
 {
-	gameControllerEventHandlers[eventType].emplace_back().Assign(L, stackIndex);
+	auto &handler = gameControllerEventHandlers[eventType].emplace_back();
+	handler.Assign(L, stackIndex);
+	if (auto *mod = CurrentMod(L))
+	{
+		handler.owner = mod->name;
+	}
+}
+
+void LuaScriptInterface::EraseEventHandler(EventHandlers &list, EventHandlers::iterator it)
+{
+	for (auto currentEventHandlerIt : currentEventHandlerIts)
+	{
+		if (*currentEventHandlerIt == it)
+		{
+			++*currentEventHandlerIt;
+		}
+	}
+	list.erase(it);
 }
 
 void LuaScriptInterface::RemoveEventHandler(int eventType, int stackIndex)
@@ -478,14 +497,7 @@ void LuaScriptInterface::RemoveEventHandler(int eventType, int stackIndex)
 		lua_pop(L, 1);
 		if (equal)
 		{
-			for (auto currentEventHandlerIt : currentEventHandlerIts)
-			{
-				if (*currentEventHandlerIt == it)
-				{
-					++*currentEventHandlerIt;
-				}
-			}
-			list.erase(it);
+			EraseEventHandler(list, it);
 			break;
 		}
 		++it;
@@ -529,6 +541,7 @@ bool CommandInterface::HaveSimGraphicsEventHandlers()
 void CommandInterface::OnTick()
 {
 	auto *lsi = static_cast<LuaScriptInterface *>(this);
+	lsi->RunModRequests();
 	LuaMisc::Tick(lsi->L);
 	LuaHttp::Tick(lsi->L);
 	lsi->drawnColumnButtons.clear();

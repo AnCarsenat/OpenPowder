@@ -24,6 +24,10 @@ CommandInterface::CommandInterface(GameController *newGameController, GameModel 
 
 void CommandInterface::Log(LogType type, String message)
 {
+	if (type == LogError)
+	{
+		NoteError(message);
+	}
 	m->Log(message, type == LogError || type == LogNotice);
 }
 

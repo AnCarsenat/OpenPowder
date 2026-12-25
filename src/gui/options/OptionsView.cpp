@@ -1,6 +1,7 @@
 #include "OptionsView.h"
 #include "Format.h"
 #include "KeyBindingsView.h"
+#include "ModsView.h"
 #include "OptionsController.h"
 #include "OptionsModel.h"
 #include "gui/game/GameModel.h"
@@ -438,6 +439,13 @@ OptionsView::OptionsView() : ui::Window(ui::Point(-1, -1), ui::Point(320, 340))
 		new KeyBindingsView();
 	});
 	currentY += 4;
+	if constexpr (LUACONSOLE)
+	{
+		addButtonWithLabel("Mods", " - Switch them on and off, reload them", [] {
+			new ModsView();
+		});
+		currentY += 4;
+	}
 	graveExitsConsole = addCheckbox(0, "Key under Esc exits console", "Disable if that key is 0 on your keyboard", [this] {
 		c->SetGraveExitsConsole(graveExitsConsole->GetChecked());
 	});

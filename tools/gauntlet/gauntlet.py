@@ -268,6 +268,11 @@ class Gauntlet:
         """typing the name of the property into the window of the property tool"""
         self.expect("prop", "prop ")
 
+    def check_mods(self):
+        """mods are loaded, reloaded and switched off one by one"""
+        self.expect("mods", "mod ", files={"mods/" + f: TESTS / "mods" / f for f in ("alpha/main.lua", "alpha/util.lua", "broken.lua", "late.lua", "off.lua", "risky.lua")},
+            prefs={"Mods": {"Enabled": ["alpha", "broken", "late", "gone"]}})
+
     def check_script_buttons(self):
         """buttons of scripts do not cover each other"""
         self.expect("script_buttons", ("pos", "click", "parts"))
@@ -368,7 +373,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()
