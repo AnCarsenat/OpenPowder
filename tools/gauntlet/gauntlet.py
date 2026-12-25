@@ -204,13 +204,17 @@ class Gauntlet:
 
     def check_pixels(self):
         """unzoomed picture is that of the official game"""
-        # Glowing elements flicker, so a picture taken one frame later is different. This happens on a busy
-        # computer, but not to the same picture every time, unlike a real difference.
-        different = None
+        # Glowing elements flicker, and on a busy computer one of the games can be some frames ahead. So there
+        # are several pictures in a row of each view, and one of them has to be exactly one of the official game.
+        def pictures(folder, view):
+            found = {path.read_bytes() for path in folder.glob(f"{view}-*.ppm")}
+            if not found:
+                raise Failed(f"there are no pictures {view} in {folder}")
+            return found
+        different = set("abcd")
         for _ in range(4):
-            (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text())
-            now = {shot.name for shot in a.glob("*.ppm") if shot.read_bytes() != (b / shot.name).read_bytes()}
-            different = now if different is None else different & now
+            (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text(), SHIM_TIME=1700000000)
+            different = {view for view in different if not pictures(a, view) & pictures(b, view)}
             if not different:
                 return
         raise Failed(f"compare {', '.join(sorted(different))} in {a} and {b}")
