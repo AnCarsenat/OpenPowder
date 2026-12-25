@@ -196,7 +196,6 @@ void RenderView::OnDraw()
 	ren->ApplySettings(*rendererSettings);
 	view->RenderSimulation(*sim, true);
 	view->AfterSimDraw(*sim);
-	auto &video = ren->GetVideo();
 	view->DrawFrame(g, ren->GetVideo());
 	g->DrawLine({ 0, YRES }, { XRES-1, YRES }, 0xC8C8C8_rgb);
 	g->DrawLine({ line1, YRES }, { line1, WINDOWH }, 0xC8C8C8_rgb);
