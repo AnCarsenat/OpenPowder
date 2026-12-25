@@ -218,7 +218,7 @@ GameView::GameView():
 	mousePosition(0, 0)
 {
 	contributesToFps = true;
-	worldGraphics = std::make_unique<Graphics>(Vec2{ int(XRES / Camera::minScale) + 2, int(YRES / Camera::minScale) + 2 });
+	worldGraphics = std::make_unique<Graphics>(RES + Vec2{ 2, 2 });
 
 	int currentX = 1;
 	//Set up UI
@@ -953,7 +953,7 @@ ByteString GameView::TakeScreenshot(int captureUI, int fileType)
 	}
 	else
 	{
-		screenshot = std::make_unique<VideoBuffer>(rendererFrame->data(), sim->res, rendererFrame->Size().X);
+		screenshot = std::make_unique<VideoBuffer>(GetRendererFrame().data(), sim->res, rendererFrame->Size().X);
 	}
 
 	ByteString filename;
@@ -1700,6 +1700,7 @@ void GameView::DoKeyAction(KeyAction action, int scan)
 
 void GameView::CameraChanged()
 {
+	cameraChangedAt = Platform::GetTime();
 	// The mouse now points to something else even though it has not moved.
 	mousePosition = c->PointTranslate(currentMouse);
 	if (selectMode == PlaceSave)
@@ -1717,8 +1718,10 @@ void GameView::CameraChanged()
 	}
 }
 
-void GameView::WorldChanged(Vec2<int> shift)
+void GameView::WorldChanged(Vec2<int> shift, Rect<int> before)
 {
+	worldBefore = before;
+	worldChangedAt = before ? Platform::GetTime() : 0;
 	for (auto *point : { &drawPoint1, &drawPoint2, &lastPoint, &currentPoint, &selectPoint1, &selectPoint2 })
 	{
 		if (*point != noPoint)
@@ -1728,12 +1731,43 @@ void GameView::WorldChanged(Vec2<int> shift)
 	}
 	CameraChanged();
 
-	// The latest frame has everything in the old place.
+	// The latest frame has everything in the old place. Move that, drawing a new one takes longer.
 	PauseRendererThread();
-	ren->ApplySettings(*rendererSettings);
-	RenderSimulation(*sim, false);
-	rendererFrame = &ren->GetVideo();
+	auto frame = *rendererFrame;
+	frame.Shift(shift);
+	frame.SetArea(c->GetCamera().GetVisibleArea() & RectSized(Vec2{ 0, 0 }, sim->res + Vec2{ BARSIZE, 0 }));
+	shiftedFrame = std::move(frame);
+	rendererFrame = &shiftedFrame;
 }
+
+void GameView::PrepareRenderer(bool everything)
+{
+	ren->ApplySettings(*rendererSettings);
+	std::optional<Rect<int>> view;
+	auto visible = c->GetCamera().GetVisibleArea();
+	if (!everything && !recording && sim->cells != CELLS && (visible & sim->res.OriginRect()) != sim->res.OriginRect())
+	{
+		// Some more than what is visible while the view moves, for the frames that are drawn in advance.
+		auto moving = cameraChangedAt && Platform::GetTime() - cameraChangedAt < 1000;
+		view = visible.Inset(moving ? -64 : 0);
+	}
+	ren->SetView(view);
+}
+
+const RendererFrame &GameView::GetRendererFrame()
+{
+	auto world = sim->res.OriginRect();
+	if ((rendererFrame->Area() & world) != world)
+	{
+		PauseRendererThread();
+		PrepareRenderer(true);
+		RenderSimulation(*sim, false);
+		rendererFrame = &ren->GetVideo();
+	}
+	return *rendererFrame;
+}
+
+constexpr auto outsideColour = 0x202020_rgb;
 
 void GameView::DrawFrame(Graphics *g, const RendererFrame &frame)
 {
@@ -1743,11 +1777,13 @@ void GameView::DrawFrame(Graphics *g, const RendererFrame &frame)
 
 void GameView::PrepareWorldGraphics(const RendererFrame &frame)
 {
-	constexpr auto outsideColour = 0x202020_rgb;
-	auto &camera = c->GetCamera();
-	viewOrigin = camera.WindowToWorld({ 0, 0 });
-	auto visible = RectBetween(viewOrigin, camera.WindowToWorld(RES));
-	auto inside = visible & sim->res.OriginRect();
+	auto visible = c->GetCamera().GetVisibleArea();
+	viewOrigin = visible.pos;
+	auto inside = visible & sim->res.OriginRect() & frame.Area();
+	if (auto size = worldGraphics->Size(); size.X < visible.size.X || size.Y < visible.size.Y)
+	{
+		worldGraphics = std::make_unique<Graphics>(visible.size);
+	}
 	auto stride = worldGraphics->Size().X;
 	for (int y = 0; y < visible.size.Y; ++y)
 	{
@@ -1768,7 +1804,7 @@ void GameView::DrawWorld(Graphics *g) const
 {
 	auto &camera = c->GetCamera();
 	auto stride = worldGraphics->Size().X;
-	auto *world = worldGraphics->Data();
+	auto *pixels = worldGraphics->Data();
 	std::array<int, XRES + 1> worldX;
 	for (int x = 0; x <= XRES; ++x)
 	{
@@ -1782,7 +1818,7 @@ void GameView::DrawWorld(Graphics *g) const
 		std::fill(to + XRES, to + WINDOWW, 0);
 		if (camera.GetScale() >= 1.0)
 		{
-			auto *from = world + worldY1 * stride;
+			auto *from = pixels + worldY1 * stride;
 			if (camera.GetScale() == 1.0)
 			{
 				std::copy_n(from + worldX[0], XRES, to);
@@ -1802,7 +1838,7 @@ void GameView::DrawWorld(Graphics *g) const
 			{
 				for (int wx = worldX[x]; wx < worldX[x + 1]; ++wx)
 				{
-					auto colour = RGB::Unpack(world[wx + wy * stride]);
+					auto colour = RGB::Unpack(pixels[wx + wy * stride]);
 					red += colour.Red;
 					green += colour.Green;
 					blue += colour.Blue;
@@ -1812,20 +1848,51 @@ void GameView::DrawWorld(Graphics *g) const
 			to[x] = count ? RGB(red / count, green / count, blue / count).Pack() : 0;
 		}
 	}
-	if (camera.GetScale() < 1.0)
+	auto world = sim->res.OriginRect();
+	if ((camera.GetVisibleArea() & world) == camera.GetVisibleArea() || camera.IsIdentity())
 	{
-		auto topLeft = camera.WorldToWindow({ 0, 0 }) - Vec2{ 1, 1 };
-		auto bottomRight = camera.WorldToWindow(camera.GetWorld());
-		auto size = bottomRight - topLeft + Vec2{ 1, 1 };
-		for (auto side : {
-			RectSized(topLeft, Vec2{ size.X, 1 }),
-			RectSized(topLeft, Vec2{ 1, size.Y }),
-			RectSized(Vec2{ topLeft.X, bottomRight.Y }, Vec2{ size.X, 1 }),
-			RectSized(Vec2{ bottomRight.X, topLeft.Y }, Vec2{ 1, size.Y }),
+		return;
+	}
+	// The border slides to its new place, and what is new appears slowly.
+	constexpr auto slideTime = 250.0; // milliseconds
+	auto progress = worldChangedAt ? std::min(1.0, double(Platform::GetTime() - worldChangedAt) / slideTime) : 1.0;
+	auto toWindow = [&camera](Rect<int> area) {
+		return RectBetween(camera.WorldToWindow(area.pos), camera.WorldToWindow(area.pos + area.size) - Vec2{ 1, 1 });
+	};
+	auto border = toWindow(world);
+	if (progress < 1.0)
+	{
+		auto before = toWindow(worldBefore & world);
+		auto end = border.pos + border.size;
+		auto endBefore = before.pos + before.size;
+		auto colour = outsideColour.WithAlpha(int(255 * (1.0 - progress)));
+		for (auto added : {
+			RectSized(border.pos, Vec2{ border.size.X, before.pos.Y - border.pos.Y }),
+			RectSized(Vec2{ border.pos.X, endBefore.Y }, Vec2{ border.size.X, end.Y - endBefore.Y }),
+			RectSized(Vec2{ border.pos.X, before.pos.Y }, Vec2{ before.pos.X - border.pos.X, before.size.Y }),
+			RectSized(Vec2{ endBefore.X, before.pos.Y }, Vec2{ end.X - endBefore.X, before.size.Y }),
 		})
 		{
-			g->BlendFilledRect(side & RES.OriginRect(), 0x808080_rgb .WithAlpha(255));
+			g->BlendFilledRect(added & RES.OriginRect(), colour);
 		}
+		auto slide = [progress](int from, int to) {
+			return from + int(std::round((to - from) * progress));
+		};
+		auto first = Vec2{ slide(before.pos.X, border.pos.X), slide(before.pos.Y, border.pos.Y) };
+		auto last = Vec2{ slide(endBefore.X, end.X), slide(endBefore.Y, end.Y) };
+		border = RectSized(first, last - first);
+	}
+	auto topLeft = border.pos - Vec2{ 1, 1 };
+	auto bottomRight = border.pos + border.size;
+	auto size = bottomRight - topLeft + Vec2{ 1, 1 };
+	for (auto side : {
+		RectSized(topLeft, Vec2{ size.X, 1 }),
+		RectSized(topLeft, Vec2{ 1, size.Y }),
+		RectSized(Vec2{ topLeft.X, bottomRight.Y }, Vec2{ size.X, 1 }),
+		RectSized(Vec2{ bottomRight.X, topLeft.Y }, Vec2{ 1, size.Y }),
+	})
+	{
+		g->BlendFilledRect(side & RES.OriginRect(), 0x808080_rgb .WithAlpha(255));
 	}
 }
 
@@ -2318,15 +2385,6 @@ void GameView::SetSaveButtonTooltips()
 		saveSimulationButton->SetToolTips("Re-upload the current simulation", "Upload a new simulation. Hold Ctrl to save offline.");
 }
 
-// both frames are of size RendererFrameSize, but only the part the simulation is in matters
-static void CopyFrame(const RendererFrame &from, pixel *to, const Simulation &sim)
-{
-	for (int y = 0; y < sim.yres; y++)
-	{
-		std::copy_n(from.RowIterator({ 0, y }), sim.xres + BARSIZE, to + y * RendererFrameSize.X);
-	}
-}
-
 void GameView::RenderSimulation(const RenderableSimulation &sim, bool handleEvents)
 {
 	ren->sim = &sim;
@@ -2366,14 +2424,14 @@ void GameView::OnDraw()
 			WaitForRendererThread();
 			AfterSimDraw(*sim);
 			rendererStats = ren->GetStats();
-			CopyFrame(ren->GetVideo(), rendererThreadResult->data(), *sim);
+			*rendererThreadResult = ren->GetVideo();
 			rendererFrame = rendererThreadResult.get();
 			DispatchRendererThread();
 		}
 		else
 		{
 			PauseRendererThread();
-			ren->ApplySettings(*rendererSettings);
+			PrepareRenderer();
 			RenderSimulation(*sim, true);
 			AfterSimDraw(*sim);
 			rendererStats = ren->GetStats();
@@ -2381,6 +2439,15 @@ void GameView::OnDraw()
 		}
 	}
 
+	auto wanted = c->GetCamera().GetVisibleArea() & sim->res.OriginRect();
+	if ((rendererFrame->Area() & wanted) != wanted)
+	{
+		// The view has moved further than what the latest frame has.
+		PauseRendererThread();
+		PrepareRenderer();
+		RenderSimulation(*sim, false);
+		rendererFrame = &ren->GetVideo();
+	}
 	PrepareWorldGraphics(*rendererFrame);
 	// Everything that has a position in the simulation is drawn into worldGraphics, then the camera
 	// decides which part of it is shown.
@@ -2498,7 +2565,7 @@ void GameView::OnDraw()
 
 	if(recording)
 	{
-		std::vector<char> data = VideoBuffer(rendererFrame->data(), sim->res + Vec2{ BARSIZE, 0 }, rendererFrame->Size().X).ToPPM();
+		std::vector<char> data = VideoBuffer(GetRendererFrame().data(), sim->res + Vec2{ BARSIZE, 0 }, rendererFrame->Size().X).ToPPM();
 
 		ByteString filename = ByteString::Build("recordings", PATH_SEP_CHAR, recordingFolder, PATH_SEP_CHAR, "frame_", Format::Width(recordingIndex++, 6), ".ppm");
 
@@ -2917,7 +2984,7 @@ std::optional<FindingElement> GameView::FindingElementCandidate() const
 pixel GameView::GetPixelUnderMouse() const
 {
 	auto point = c->PointTranslate(currentMouse);
-	if (!rendererFrame->Size().OriginRect().Contains(point))
+	if (!rendererFrame->Area().Contains(point))
 	{
 		return 0;
 	}
@@ -3009,8 +3076,8 @@ void GameView::PauseRendererThread()
 
 void GameView::DispatchRendererThread()
 {
-	ren->ApplySettings(*rendererSettings);
-	*rendererThreadSim = *sim;
+	PrepareRenderer();
+	rendererThreadSim->CopyFrom(*sim, ren->GetView());
 	rendererThreadSim->useLuaCallbacks = false;
 	rendererThreadOwnsRenderer = true;
 	{

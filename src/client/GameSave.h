@@ -144,6 +144,7 @@ public:
 	}
 
 	void setSize(Vec2<int> newBlockSize);
+	bool ReserveParticles(int count);
 	// return value is [ fakeFromNewerVersion, gameData ]
 	std::pair<bool, std::vector<char>> Serialise() const;
 	void Transform(Mat2<int> transform, Vec2<int> nudge);

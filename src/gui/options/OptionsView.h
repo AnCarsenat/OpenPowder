@@ -33,6 +33,7 @@ class OptionsView: public ui::Window
 	ui::DropDown *convectionMode{};
 	ui::DropDown *gravityMode{};
 	ui::DropDown *worldSize{};
+	ui::DropDown *worldMemory{};
 	ui::DropDown *edgeMode{};
 	ui::DropDown *temperatureScale{};
 	ui::DropDown *scale{};

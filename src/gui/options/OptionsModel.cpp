@@ -107,9 +107,20 @@ void OptionsModel::SetWorldSizeMode(int mode)
 		break;
 
 	case worldSizeLarge:
-		GameController::Ref().SetWorldSize(MAXCELLS);
+		GameController::Ref().SetWorldSize(LARGE_CELLS);
 		break;
 	}
+	notifySettingsChanged();
+}
+
+int OptionsModel::GetWorldMemoryLimit()
+{
+	return GameModel::GetWorldMemoryLimit();
+}
+
+void OptionsModel::SetWorldMemoryLimit(int limit)
+{
+	GlobalPrefs::Ref().Set("Simulation.WorldMemoryLimit", limit);
 	notifySettingsChanged();
 }
 

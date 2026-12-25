@@ -11,7 +11,6 @@
 #include <iostream>
 #include <algorithm>
 #include <cmath>
-#include <unordered_map>
 
 std::unique_ptr<Snapshot> Simulation::CreateSnapshot() const
 {
@@ -20,26 +19,26 @@ std::unique_ptr<Snapshot> Simulation::CreateSnapshot() const
 	snap->YCells = ycells;
 	snap->XOrigin = origin.X;
 	snap->YOrigin = origin.Y;
-	snap->AirPressure    .insert   (snap->AirPressure    .begin(), &pv  [0][0]      , &pv  [0][0] + MAX_NCELL);
-	snap->AirVelocityX   .insert   (snap->AirVelocityX   .begin(), &vx  [0][0]      , &vx  [0][0] + MAX_NCELL);
-	snap->AirVelocityY   .insert   (snap->AirVelocityY   .begin(), &vy  [0][0]      , &vy  [0][0] + MAX_NCELL);
-	snap->AmbientHeat    .insert   (snap->AmbientHeat    .begin(), &hv  [0][0]      , &hv  [0][0] + MAX_NCELL);
-	snap->BlockMap       .insert   (snap->BlockMap       .begin(), &bmap[0][0]      , &bmap[0][0] + MAX_NCELL);
-	snap->ElecMap        .insert   (snap->ElecMap        .begin(), &emap[0][0]      , &emap[0][0] + MAX_NCELL);
-	snap->BlockAir       .insert   (snap->BlockAir       .begin(), &air->bmap_blockair[0][0] , &air->bmap_blockair[0][0]  + MAX_NCELL);
-	snap->BlockAirH      .insert   (snap->BlockAirH      .begin(), &air->bmap_blockairh[0][0], &air->bmap_blockairh[0][0] + MAX_NCELL);
-	snap->FanVelocityX   .insert   (snap->FanVelocityX   .begin(), &fvx [0][0]      , &fvx [0][0] + MAX_NCELL);
-	snap->FanVelocityY   .insert   (snap->FanVelocityY   .begin(), &fvy [0][0]      , &fvy [0][0] + MAX_NCELL);
+	snap->AirPressure  = pv.ToVector();
+	snap->AirVelocityX = vx.ToVector();
+	snap->AirVelocityY = vy.ToVector();
+	snap->AmbientHeat  = hv.ToVector();
+	snap->BlockMap     = bmap.ToVector();
+	snap->ElecMap      = emap.ToVector();
+	snap->BlockAir     = air->bmap_blockair.ToVector();
+	snap->BlockAirH    = air->bmap_blockairh.ToVector();
+	snap->FanVelocityX = fvx.ToVector();
+	snap->FanVelocityY = fvy.ToVector();
 	snap->Particles      .insert   (snap->Particles      .begin(), &parts  [0]      , &parts  [0] + parts.active);
 	snap->PortalParticles.insert   (snap->PortalParticles.begin(), &portalp[0][0][0], &portalp[0][0][0] + CHANNELS * 8 * 80);
 	snap->WirelessData   .insert   (snap->WirelessData   .begin(), &wireless[0][0]  , &wireless[0][0] + CHANNELS * 2);
 	snap->fighters       .insert   (snap->fighters       .begin(), &fighters[0]     , &fighters[0] + MAX_FIGHTERS);
 	snap->players        .push_back(player);
 	snap->players        .push_back(player2);
-	snap->GravMass  .insert(snap->GravMass  .begin(), &gravIn.mass[{ 0, 0 }]   , &gravIn.mass[{ 0, 0 }]    + MAX_NCELL);
-	snap->GravMask  .insert(snap->GravMask  .begin(), &gravIn.mask[{ 0, 0 }]   , &gravIn.mask[{ 0, 0 }]    + MAX_NCELL);
-	snap->GravForceX.insert(snap->GravForceX.begin(), &gravOut.forceX[{ 0, 0 }], &gravOut.forceX[{ 0, 0 }] + MAX_NCELL);
-	snap->GravForceY.insert(snap->GravForceY.begin(), &gravOut.forceY[{ 0, 0 }], &gravOut.forceY[{ 0, 0 }] + MAX_NCELL);
+	snap->GravMass   = gravIn.mass.Base;
+	snap->GravMask   = gravIn.mask.Base;
+	snap->GravForceX = gravOut.forceX.Base;
+	snap->GravForceY = gravOut.forceY.Base;
 	snap->fighcount = fighcount;
 	snap->signs = signs;
 	snap->FrameCount = frameCount;
@@ -54,20 +53,20 @@ void Simulation::Restore(const Snapshot &snap)
 	std::fill(elementCount, elementCount + PT_NUM, 0);
 	elementRecount = true;
 	force_stacking_check = true;
-	for (int i = 0; i < parts.limit; i++)
+	for (int i = 0; i < parts.active; i++)
 	{
 		parts[i].type = 0;
 	}
-	std::copy(snap.AirPressure    .begin(), snap.AirPressure    .end(), &pv[0][0]        );
-	std::copy(snap.AirVelocityX   .begin(), snap.AirVelocityX   .end(), &vx[0][0]        );
-	std::copy(snap.AirVelocityY   .begin(), snap.AirVelocityY   .end(), &vy[0][0]        );
-	std::copy(snap.AmbientHeat    .begin(), snap.AmbientHeat    .end(), &hv[0][0]        );
-	std::copy(snap.BlockMap       .begin(), snap.BlockMap       .end(), &bmap[0][0]      );
-	std::copy(snap.ElecMap        .begin(), snap.ElecMap        .end(), &emap[0][0]      );
-	std::copy(snap.BlockAir       .begin(), snap.BlockAir       .end(), &air->bmap_blockair[0][0] );
-	std::copy(snap.BlockAirH      .begin(), snap.BlockAirH      .end(), &air->bmap_blockairh[0][0]);
-	std::copy(snap.FanVelocityX   .begin(), snap.FanVelocityX   .end(), &fvx[0][0]       );
-	std::copy(snap.FanVelocityY   .begin(), snap.FanVelocityY   .end(), &fvy[0][0]       );
+	pv.FromVector(snap.AirPressure);
+	vx.FromVector(snap.AirVelocityX);
+	vy.FromVector(snap.AirVelocityY);
+	hv.FromVector(snap.AmbientHeat);
+	bmap.FromVector(snap.BlockMap);
+	emap.FromVector(snap.ElecMap);
+	air->bmap_blockair.FromVector(snap.BlockAir);
+	air->bmap_blockairh.FromVector(snap.BlockAirH);
+	fvx.FromVector(snap.FanVelocityX);
+	fvy.FromVector(snap.FanVelocityY);
 	std::copy(snap.Particles      .begin(), snap.Particles      .end(), &parts[0]        );
 	std::copy(snap.PortalParticles.begin(), snap.PortalParticles.end(), &portalp[0][0][0]);
 	std::copy(snap.WirelessData   .begin(), snap.WirelessData   .end(), &wireless[0][0]  );
@@ -75,12 +74,12 @@ void Simulation::Restore(const Snapshot &snap)
 	player  = snap.players[0];
 	player2 = snap.players[1];
 	{
-		GravityInput newGravIn;
-		GravityOutput newGravOut;
-		std::copy(snap.GravMass  .begin(), snap.GravMass  .end(), &newGravIn.mass[{ 0, 0 }]   );
-		std::copy(snap.GravMask  .begin(), snap.GravMask  .end(), &newGravIn.mask[{ 0, 0 }]   );
-		std::copy(snap.GravForceX.begin(), snap.GravForceX.end(), &newGravOut.forceX[{ 0, 0 }]);
-		std::copy(snap.GravForceY.begin(), snap.GravForceY.end(), &newGravOut.forceY[{ 0, 0 }]);
+		GravityInput newGravIn(cells);
+		GravityOutput newGravOut(cells);
+		newGravIn.mass.Base = snap.GravMass;
+		newGravIn.mask.Base = snap.GravMask;
+		newGravOut.forceX.Base = snap.GravForceX;
+		newGravOut.forceY.Base = snap.GravForceY;
 		// we apply the old grav values but Newtonian gravity enable state is not part of the snapshot so this may be pointless
 		// TODO: maybe track settings like Newtonian gravity enable state in the history
 		ResetNewtonianGravity(newGravIn, newGravOut);
@@ -89,125 +88,8 @@ void Simulation::Restore(const Snapshot &snap)
 	signs = snap.signs;
 	frameCount = snap.FrameCount;
 	rng.state(snap.RngState);
-	parts.active = parts.limit;
+	parts.active = int(snap.Particles.size());
 	RecalcFreeParticles(false);
-}
-
-void Simulation::ResizeWorld(Vec2<int> newCells, Vec2<int> shift)
-{
-	auto kept = cells.OriginRect() & RectSized(Vec2{ 0, 0 } - shift, newCells); // in old coordinates
-	auto keptRes = RectSized(kept.pos * CELL, kept.size * CELL);
-	for (int i = 0; i < parts.active; i++)
-	{
-		if (parts[i].type && !keptRes.Contains({ int(parts[i].x + 0.5f), int(parts[i].y + 0.5f) }))
-		{
-			kill_part(i);
-		}
-	}
-
-	auto snap = CreateSnapshot();
-	auto moveMap = [kept, shift](auto &map, auto background) {
-		auto old = map;
-		std::fill(map.begin(), map.end(), background);
-		for (auto p : kept)
-		{
-			auto q = p + shift;
-			map[q.X + q.Y * MAX_XCELLS] = old[p.X + p.Y * MAX_XCELLS];
-		}
-	};
-	moveMap(snap->AirPressure , air->edgePressure    );
-	moveMap(snap->AirVelocityX, air->edgeVelocityX   );
-	moveMap(snap->AirVelocityY, air->edgeVelocityY   );
-	moveMap(snap->AmbientHeat , air->ambientAirTemp  );
-	moveMap(snap->BlockMap    , 0                    );
-	moveMap(snap->ElecMap     , 0                    );
-	moveMap(snap->BlockAir    , 0                    );
-	moveMap(snap->BlockAirH   , 0                    );
-	moveMap(snap->FanVelocityX, 0.f                  );
-	moveMap(snap->FanVelocityY, 0.f                  );
-	moveMap(snap->GravMass    , 0.f                  );
-	moveMap(snap->GravMask    , UINT32_C(0xFFFFFFFF));
-	moveMap(snap->GravForceX  , 0.f                  );
-	moveMap(snap->GravForceY  , 0.f                  );
-
-	auto shiftRes = shift * CELL;
-	auto shiftFloat = Vec2<float>(float(shiftRes.X), float(shiftRes.Y));
-	for (auto &part : snap->Particles)
-	{
-		if (part.type)
-		{
-			part.x += shiftFloat.X;
-			part.y += shiftFloat.Y;
-		}
-	}
-	auto moveStickman = [shiftFloat](playerst &stickman) {
-		for (int i = 0; i < 4; i++)
-		{
-			stickman.legs[i] += shiftFloat;
-			stickman.legsp[i] += shiftFloat;
-		}
-	};
-	std::for_each(snap->players.begin(), snap->players.end(), moveStickman);
-	std::for_each(snap->fighters.begin(), snap->fighters.end(), moveStickman);
-	snap->signs.erase(std::remove_if(snap->signs.begin(), snap->signs.end(), [keptRes](auto &sign) {
-		return !keptRes.Contains({ sign.x, sign.y });
-	}), snap->signs.end());
-	for (auto &sign : snap->signs)
-	{
-		sign.x += shiftRes.X;
-		sign.y += shiftRes.Y;
-	}
-
-	// A smaller world has fewer particle IDs. Only particles whose ID is too big get a new one, the
-	// order of the others matters.
-	auto newLimit = size_t(newCells.X * newCells.Y * CELL * CELL);
-	if (auto &particles = snap->Particles; particles.size() > newLimit)
-	{
-		std::unordered_map<int, int> newIDs;
-		size_t to = 0;
-		for (auto from = newLimit; from < particles.size(); from++)
-		{
-			if (!particles[from].type)
-			{
-				continue;
-			}
-			while (to < newLimit && particles[to].type)
-			{
-				to++;
-			}
-			if (to == newLimit)
-			{
-				break;
-			}
-			particles[to] = particles[from];
-			newIDs[int(from)] = int(to);
-		}
-		particles.resize(newLimit);
-		for (auto &part : particles)
-		{
-			if (part.type == PT_SOAP) // these refer to their neighbours
-			{
-				if (auto it = newIDs.find(part.tmp); (part.ctype & 2) && it != newIDs.end())
-				{
-					part.tmp = it->second;
-				}
-				if (auto it = newIDs.find(part.tmp2); (part.ctype & 4) && it != newIDs.end())
-				{
-					part.tmp2 = it->second;
-				}
-			}
-		}
-	}
-
-	snap->XCells = newCells.X;
-	snap->YCells = newCells.Y;
-	snap->XOrigin += shift.X;
-	snap->YOrigin += shift.Y;
-	auto oldEnsureDeterminism = ensureDeterminism;
-	Restore(*snap);
-	ensureDeterminism = oldEnsureDeterminism;
-	gravWallChanged = true;
-	gravForceRecalc = true;
 }
 
 Rect<int> Simulation::GetContentCells() const
@@ -1041,7 +923,7 @@ int Simulation::FloodParts(int x, int y, int fullc, int cm, int flags)
 	int c = TYP(fullc);
 	int x1, x2, dy = (c<PT_NUM)?1:CELL;
 	int coord_stack_limit = xres*yres;
-	unsigned short (*coord_stack)[2];
+	int (*coord_stack)[2];
 	int coord_stack_size = 0;
 	int created_something = 0;
 
@@ -1083,7 +965,7 @@ int Simulation::FloodParts(int x, int y, int fullc, int cm, int flags)
 	if (!FloodFillPmapCheck(x, y, cm))
 		return 1;
 
-	coord_stack = (short unsigned int (*)[2])malloc(sizeof(unsigned short)*2*coord_stack_limit);
+	coord_stack = (int (*)[2])malloc(sizeof(int)*2*size_t(coord_stack_limit));
 	coord_stack[coord_stack_size][0] = x;
 	coord_stack[coord_stack_size][1] = y;
 	coord_stack_size++;

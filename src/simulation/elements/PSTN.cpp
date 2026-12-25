@@ -374,6 +374,7 @@ static int MoveStack(Simulation * sim, int stackX, int stackY, int directionX, i
 				sim->parts[jP].x = float(destX);
 				sim->parts[jP].y = float(destY);
 				sim->pmap[destY][destX] = PMAP(jP, sim->parts[jP].type);
+				sim->MarkUsed(destX, destY);
 			}
 			return amount;
 		}
@@ -402,6 +403,7 @@ static int MoveStack(Simulation * sim, int stackX, int stackY, int directionX, i
 				sim->parts[jP].x = float(destX);
 				sim->parts[jP].y = float(destY);
 				sim->pmap[destY][destX] = PMAP(jP, sim->parts[jP].type);
+				sim->MarkUsed(destX, destY);
 			}
 			return possibleMovement;
 		}

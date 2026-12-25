@@ -246,7 +246,6 @@ void Simulation::Load(const GameSave *save, bool includePressure, Vec2<int> bloc
 			parts[i].tmp3 = 0;
 		}
 	}
-	parts.active = parts.limit;
 	force_stacking_check = true;
 	Element_PPIP_ppip_changed = 1;
 
@@ -516,7 +515,8 @@ bool Simulation::FloodFillPmapCheck(int x, int y, int type) const
 CoordStack& Simulation::getCoordStackSingleton()
 {
 	// Future-proofing in case Simulation is later multithreaded
-	thread_local CoordStack cs;
+	thread_local CoordStack cs(0);
+	cs.SetLimit(size_t(xres) * yres);
 	return cs;
 }
 
@@ -707,7 +707,7 @@ bool Simulation::flood_water(int x, int y, int i)
 		return false;
 
 	// Remember where we've already looked
-	flooded.Start(Vec2{ xres, yres });
+	flooded.Start(res);
 
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
@@ -1013,10 +1013,34 @@ int Simulation::parts_avg(int ci, int ni,int t)
 	return PT_NONE;
 }
 
+void Parts::Reserve(int newCapacity)
+{
+	if (newCapacity <= capacity)
+	{
+		return;
+	}
+	// If it is needed again, it will be soon. This costs nothing until it is used.
+	newCapacity = std::max(newCapacity, std::min(2 * capacity, maxLimit));
+	auto *newData = static_cast<Particle *>(std::calloc(newCapacity, sizeof(Particle)));
+	if (!newData)
+	{
+		throw std::bad_alloc();
+	}
+	used = std::max(used, active);
+	if (data)
+	{
+		std::copy_n(data, used, newData);
+	}
+	memory.reset(newData);
+	data = newData;
+	capacity = newCapacity;
+}
+
 void Parts::Reset()
 {
-	// memory beyond the limit is never touched, so the system does not have to provide it
-	std::fill_n(data.data(), limit, Particle{});
+	// memory that was never written to is empty already, the system does not have to provide it
+	std::fill_n(data, std::max(used, active), Particle{});
+	used = 0;
 	active = 0;
 	pfree = -1;
 }
@@ -1038,26 +1062,22 @@ void Simulation::clear_sim(void)
 	emp_trigger_count = 0;
 	signs.clear();
 	origin = { 0, 0 };
-	memset(bmap, 0, sizeof(bmap));
-	memset(emap, 0, sizeof(emap));
+	bmap.Fill(0);
+	emap.Fill(0);
 	parts.Reset();
 	NUM_PARTS = 0;
-	ClearMap(pmap);
-	memset(fvx, 0, sizeof(fvx));
-	memset(fvy, 0, sizeof(fvy));
-	ClearMap(photons);
+	fvx.Fill(0.f);
+	fvy.Fill(0.f);
+	ClearParticleMaps();
 	memset(wireless, 0, sizeof(wireless));
-	for (int y = 0; y < yres; y++)
-	{
-		memset(&gol[y][0], 0, sizeof(gol[0][0]) * xres);
-	}
+	gol = {};
 	memset(portalp, 0, sizeof(portalp));
 	std::fill(fighters, fighters+MAX_FIGHTERS, fighterst{});
 	player = {};
 	player2 = {};
-	memset(&Element_LOLZ_lolz, 0, sizeof(Element_LOLZ_lolz));
-	memset(&Element_LOVE_love, 0, sizeof(Element_LOVE_love));
-	memset(&Element_PSTN_tempParts, 0, sizeof(Element_PSTN_tempParts));
+	Element_LOLZ_lolz.Fill(0);
+	Element_LOVE_love.Fill(0);
+	Element_PSTN_tempParts.assign(std::max(xres, yres), 0);
 	Element_PPIP_ppip_changed = 0;
 	std::fill(elementCount, elementCount+PT_NUM, 0);
 	elementRecount = true;
@@ -1073,35 +1093,14 @@ void Simulation::clear_sim(void)
 	//memset(fire_g, 0, sizeof(fire_g));
 	//memset(fire_b, 0, sizeof(fire_b));
 	//if(gravmask)
-		//memset(gravmask, 0xFFFFFFFF, MAX_NCELL*sizeof(unsigned));
-	ResetNewtonianGravity({}, {});
+		//memset(gravmask, 0xFFFFFFFF, NCELL*sizeof(unsigned));
+	ResetNewtonianGravity(GravityInput(cells), GravityOutput(cells));
 	if(air)
 	{
 		air->Clear();
 		air->ClearAirH();
 	}
 	SetEdgeMode(edgeMode);
-}
-
-void Simulation::SetWorldSize(Vec2<int> newCells)
-{
-	assert(WORLD_SIZES.Contains(newCells));
-	if (cells == newCells)
-	{
-		return;
-	}
-	clear_sim(); // resets things that depend on the current size
-	auto gravityEnabled = bool(grav);
-	EnableNewtonianGravity(false);
-	cells = newCells;
-	res = cells * CELL;
-	xcells = cells.X;
-	ycells = cells.Y;
-	xres = res.X;
-	yres = res.Y;
-	parts.limit = xres * yres;
-	clear_sim();
-	EnableNewtonianGravity(gravityEnabled);
 }
 
 bool Simulation::IsWallBlocking(int x, int y, int type) const
@@ -1519,6 +1518,7 @@ int Simulation::try_move(int i, int x, int y, int nx, int ny)
 			parts[ri].x = float(x);
 			parts[ri].y = float(y);
 			pmap[y][x] = PMAP(ri, parts[ri].type);
+			MarkUsed(x, y);
 			return 1;
 		}
 
@@ -1529,6 +1529,7 @@ int Simulation::try_move(int i, int x, int y, int nx, int ny)
 		int rx = int(parts[ri].x + 0.5f);
 		int ry = int(parts[ri].y + 0.5f);
 		pmap[ry][rx] = PMAP(ri, parts[ri].type);
+		MarkUsed(rx, ry);
 	}
 	return 1;
 }
@@ -1587,6 +1588,7 @@ bool Simulation::move(int i, int x, int y, float nxf, float nyf)
 			kill_part(i);
 			return false;
 		}
+		MarkUsed(nx, ny);
 		if (elements[t].Properties & TYPE_ENERGY)
 			photons[ny][nx] = PMAP(i, t);
 		else if (t)
@@ -1856,12 +1858,14 @@ bool Simulation::part_change_type(int i, int x, int y, int t)
 	if (elements[t].Properties & TYPE_ENERGY)
 	{
 		photons[y][x] = PMAP(i, t);
+		MarkUsed(x, y);
 		if (pmap[y][x] && ID(pmap[y][x]) == i)
 			pmap[y][x] = 0;
 	}
 	else
 	{
 		pmap[y][x] = PMAP(i, t);
+		MarkUsed(x, y);
 		if (photons[y][x] && ID(photons[y][x]) == i)
 			photons[y][x] = 0;
 	}
@@ -1976,6 +1980,7 @@ int Simulation::create_part(int p, int x, int y, int t, int v)
 	parts[i].y = (float)y;
 
 	//and finally set the pmap/photon maps to the newly created particle
+	MarkUsed(x, y);
 	if (elements[t].Properties & TYPE_ENERGY)
 		photons[y][x] = PMAP(i, t);
 	else
@@ -3022,6 +3027,7 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 				kill_part(i);
 				return;
 			}
+			MarkUsed(nx, ny);
 			if (elements[t].Properties & TYPE_ENERGY)
 				photons[ny][nx] = PMAP(i, t);
 			else if (t)
@@ -3422,9 +3428,7 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 void Simulation::RecalcFreeParticles(bool do_life_dec)
 {
 	FrameTime::Span span(frameTime, "Simulation::RecalcFreeParticles");
-	ClearMap(pmap);
-	ClearMap(pmap_count);
-	ClearMap(photons);
+	ClearParticleMaps();
 
 	NUM_PARTS = 0;
 	auto &sd = SimulationData::CRef();
@@ -3442,6 +3446,7 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 		bool inBounds = false;
 		if (x>=0 && y>=0 && x<xres && y<yres)
 		{
+			MarkUsed(x, y);
 			if (elements[t].Properties & TYPE_ENERGY)
 				photons[y][x] = PMAP(i, t);
 			else
@@ -3497,6 +3502,7 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 
 void Parts::Flatten()
 {
+	used = std::max(used, active);
 	int newActive = 0;
 	auto *ppfree = &pfree;
 	for (int i = 0; i < active; i++)
@@ -3519,6 +3525,10 @@ void Simulation::SimulateGoL()
 {
 	auto &builtinGol = SimulationData::builtinGol;
 	CGOL = 0;
+	if (gol.Size() != res)
+	{
+		gol = Map2D<std::array<unsigned int, 5>>(res);
+	}
 	for (int i = 0; i < parts.active; ++i)
 	{
 		auto &part = parts[i];
@@ -3557,7 +3567,8 @@ void Simulation::SimulateGoL()
 						{
 							continue;
 						}
-						unsigned int (&neighbourList)[5] = gol[ay][ax];
+						auto &neighbourList = gol[ay][ax];
+						MarkUsed(ax, ay);
 						// * Bump overall neighbour counter (bits 30..28) for the entire list.
 						neighbourList[0] += 1U << 28;
 						for (int l = 0; l < 5; ++l)
@@ -3602,12 +3613,16 @@ void Simulation::SimulateGoL()
 	{
 		for (int x = CELL; x < xres - CELL; ++x)
 		{
+			if (SkipUnused(x, y))
+			{
+				continue;
+			}
 			int r = pmap[y][x];
 			if (r && TYP(r) != PT_LIFE)
 			{
 				continue;
 			}
-			unsigned int (&neighbourList)[5] = gol[y][x];
+			auto &neighbourList = gol[y][x];
 			auto nl0 = neighbourList[0];
 			if (r || nl0)
 			{
@@ -3683,6 +3698,10 @@ void Simulation::SimulateGoL()
 	{
 		for (int x = CELL; x < xres - CELL; ++x)
 		{
+			if (SkipUnused(x, y))
+			{
+				continue;
+			}
 			int r = pmap[y][x];
 			if (r && TYP(r) == PT_LIFE && parts[ID(r)].tmp2 <= 0)
 			{
@@ -3702,6 +3721,10 @@ void Simulation::CheckStacking()
 	{
 		for (int x = 0; x < xres; x++)
 		{
+			if (SkipUnused(x, y))
+			{
+				continue;
+			}
 			// Use a threshold, since some particle stacking can be normal (e.g. BIZR + FILT)
 			// Setting pmap_count[y][x] > parts.limit means BHOL will form in that spot
 			if (pmap_count[y][x]>5)
@@ -3813,10 +3836,7 @@ void Simulation::BeforeSim(bool willUpdate)
 
 		DispatchNewtonianGravity();
 		// gravIn::mass is now potentially garbage, which is ok, we were going to clear it for the frame anyway
-		for (auto p : gravIn.mass.Size().OriginRect())
-		{
-			gravIn.mass[p] = 0.f;
-		}
+		std::fill(gravIn.mass.Base.begin(), gravIn.mass.Base.end(), 0.f);
 
 		if(emp_decor>0)
 			emp_decor -= emp_decor/25+2;
@@ -3849,6 +3869,12 @@ void Simulation::BeforeSim(bool willUpdate)
 		// decrease wall conduction, make walls block air and ambient heat
 		for (int y = 0; y < ycells; y++)
 		{
+			if (bmap.IsRowZero(y) && emap.IsRowZero(y))
+			{
+				std::fill_n(&air->bmap_blockair[y][0], xcells, 0);
+				std::fill_n(&air->bmap_blockairh[y][0], xcells, 0);
+				continue;
+			}
 			for (int x = 0; x < xcells; x++)
 			{
 				if (emap[y][x])
@@ -3872,6 +3898,8 @@ void Simulation::BeforeSim(bool willUpdate)
 			{
 				for (nx=0; nx<xres-4; nx++)
 				{
+					if (SkipUnused(nx, ny))
+						continue;
 					r=pmap[ny][nx];
 					if (!r)
 					{
@@ -3937,10 +3965,12 @@ void Simulation::BeforeSim(bool willUpdate)
 		// make WIRE work
 		if(elementCount[PT_WIRE] > 0)
 		{
-			for (int nx = 0; nx < xres; nx++)
+			for (int ny = 0; ny < yres; ny++)
 			{
-				for (int ny = 0; ny < yres; ny++)
+				for (int nx = 0; nx < xres; nx++)
 				{
+					if (SkipUnused(nx, ny))
+						continue;
 					int r = pmap[ny][nx];
 					if (!r)
 						continue;
@@ -4032,7 +4062,7 @@ void Simulation::DispatchNewtonianGravity()
 {
 	if (grav)
 	{
-		grav->Exchange(gravOut, gravIn, gravForceRecalc);
+		grav->Exchange(gravOut, gravIn, gravForceRecalc, ensureDeterminism);
 		gravForceRecalc = false;
 	}
 }
@@ -4056,7 +4086,7 @@ void Simulation::EnableNewtonianGravity(bool enable)
 	if (grav && !enable)
 	{
 		grav.reset();
-		gravOut = {}; // reset as per the invariant
+		gravOut = GravityOutput(cells); // reset as per the invariant
 		gravForceRecalc = true; // gravOut changed outside DispatchNewtonianGravity
 	}
 	if (!grav && enable)
@@ -4068,6 +4098,3 @@ void Simulation::EnableNewtonianGravity(bool enable)
 		gravIn = std::move(oldGravIn);
 	}
 }
-
-// we want xres * yres <= (1 << (31 - PMAPBITS)), but we do a division because multiplication could silently overflow
-static_assert(uint32_t(MAX_XRES) <= (UINT32_C(1) << (31 - PMAPBITS)) / uint32_t(MAX_YRES), "not enough space in pmap");

@@ -243,9 +243,7 @@ void GameSave::setSize(Vec2<int> newBlockSize)
 	blockContent = blockSize.OriginRect();
 
 	particlesCount = 0;
-	// Most saves are of the official size, don't use more memory than necessary for them.
-	auto fitsOfficial = blockSize.X <= CELLS.X && blockSize.Y <= CELLS.Y;
-	particles = std::vector<Particle>(fitsOfficial ? NPART : MAX_NPART);
+	particles = std::vector<Particle>(NPART); // see ReserveParticles
 
 	blockMap = PlaneAdapter<std::vector<unsigned char>>(blockSize, 0);
 	fanVelX = PlaneAdapter<std::vector<float>>(blockSize, 0.0f);
@@ -260,6 +258,21 @@ void GameSave::setSize(Vec2<int> newBlockSize)
 	gravMask = PlaneAdapter<std::vector<uint32_t>>(blockSize, UINT32_C(0xFFFFFFFF));
 	gravForceX = PlaneAdapter<std::vector<float>>(blockSize, 0.f);
 	gravForceY = PlaneAdapter<std::vector<float>>(blockSize, 0.f);
+}
+
+// Most saves are small. Only use more memory for big ones if they really have so many particles.
+bool GameSave::ReserveParticles(int count)
+{
+	auto limit = std::max(int64_t(NPART), std::min(int64_t(blockSize.X) * blockSize.Y * CELL * CELL, int64_t(Parts::maxLimit)));
+	if (count > limit)
+	{
+		return false;
+	}
+	if (count > int(particles.size()))
+	{
+		particles.resize(size_t(std::min(limit, int64_t(count) * 2)));
+	}
+	return true;
 }
 
 std::pair<bool, std::vector<char>> GameSave::Serialise() const
@@ -302,8 +315,10 @@ void GameSave::Transform(Mat2<int> transform, Vec2<int> nudge)
 
 	// TODO: allow transforms to yield bigger saves. For this we'd need SaveRenderer (the singleton, not Renderer)
 	// to fully render them (possible with stitching) and Simulation::Load to be able to take only the part that fits.
-	newBlockS = newBlockS.Clamp(RectBetween({ 0, 0 }, MAXCELLS));
-	blockContent &= MAXCELLS.OriginRect();
+	// This is only a limit if the save is already bigger than the largest official one.
+	auto maxSize = Vec2{ std::max({ LARGE_CELLS.X, blockSize.X, blockSize.Y }), std::max({ LARGE_CELLS.Y, blockSize.X, blockSize.Y }) };
+	newBlockS = newBlockS.Clamp(RectBetween({ 0, 0 }, maxSize));
+	blockContent &= maxSize.OriginRect();
 	auto newPartS = newBlockS * CELL;
 
 	// Prepare to patch pipes.
@@ -465,6 +480,10 @@ static Bson MakeOpsNonconformance()
 }
 static const Bson opsNonconformance = MakeOpsNonconformance();
 
+// The header has one byte for the width and one for the height.
+constexpr int MAX_HEADER_CELLS = 255;
+constexpr unsigned int MAX_DATA_SIZE = 512 * 1024 * 1024; // enough for any world, see MAX_WORLD_AREA
+
 void GameSave::readOPS(const std::vector<char> &data)
 {
 	auto &builtinGol = SimulationData::builtinGol;
@@ -561,22 +580,9 @@ void GameSave::readOPS(const std::vector<char> &data)
 	auto blockP = Vec2{ 0, 0 };
 	auto blockS = Vec2{ int(inputData[6]), int(inputData[7]) };
 
-	//Full size, normalised
-	auto partP = blockP * CELL;
-	auto partS = blockS * CELL;
-
 	//Incompatible cell size
 	if (inputData[5] != CELL)
 		throw ParseException(ParseException::InvalidDimensions, "Incorrect CELL size");
-
-	if (!RectBetween({ 0, 0 }, MAXCELLS).Contains(blockS))
-		throw ParseException(ParseException::InvalidDimensions, "Save is of invalid size");
-
-	//Too large/off screen
-	if (!RectBetween({ 0, 0 }, MAXCELLS).Contains(blockP + blockS))
-		throw ParseException(ParseException::InvalidDimensions, "Save extends beyond canvas");
-
-	setSize(blockS);
 
 	unsigned int toAlloc = 0;
 	toAlloc = ((unsigned)inputData[8]);
@@ -584,8 +590,9 @@ void GameSave::readOPS(const std::vector<char> &data)
 	toAlloc |= ((unsigned)inputData[10]) << 16;
 	toAlloc |= ((unsigned)inputData[11]) << 24;
 
-	//Check for overflows, don't load saves larger than 200MB
-	if (toAlloc > 209715200 || !toAlloc)
+	//Check for overflows, only saves whose size doesn't fit into the header can be larger than 200MB
+	auto fitsHeader = blockS.X < MAX_HEADER_CELLS && blockS.Y < MAX_HEADER_CELLS;
+	if (toAlloc > (fitsHeader ? 209715200 : MAX_DATA_SIZE) || !toAlloc)
 		throw ParseException(ParseException::InvalidDimensions, "Save data too large, refusing");
 
 	{
@@ -606,6 +613,26 @@ void GameSave::readOPS(const std::vector<char> &data)
 			throw ParseException(ParseException::Corrupt, "BSON error when parsing save: " + ByteString(ex.what()).FromUtf8());
 		}
 	}
+
+	// Sizes that don't fit into the header, which has the largest possible size instead
+	if (auto *worldSize = getIfType(b, "worldSize", Bson::Type::objectValue))
+	{
+		auto headerS = blockS;
+		if (!copyIfInt32(*worldSize, "x", blockS.X) || !copyIfInt32(*worldSize, "y", blockS.Y) ||
+		    std::min(blockS.X, MAX_HEADER_CELLS) != headerS.X || std::min(blockS.Y, MAX_HEADER_CELLS) != headerS.Y)
+		{
+			throw ParseException(ParseException::InvalidDimensions, "Save is of invalid size");
+		}
+	}
+	if (blockS.X < 1 || blockS.Y < 1 || !ValidWorldSize({ std::max(blockS.X, CELLS.X), std::max(blockS.Y, CELLS.Y) }))
+	{
+		throw ParseException(ParseException::InvalidDimensions, "Save is of invalid size");
+	}
+	setSize(blockS);
+
+	//Full size, normalised
+	auto partP = blockP * CELL;
+	auto partS = blockS * CELL;
 
 	std::vector<sign> tempSigns;
 
@@ -967,7 +994,7 @@ void GameSave::readOPS(const std::vector<char> &data)
 				unsigned int fieldDescriptor = (unsigned int)(partsData[i+1]);
 				fieldDescriptor |= (unsigned int)(partsData[i+2]) << 8;
 
-				if (newIndex < 0 || newIndex >= int(particles.size()))
+				if (newIndex < 0 || !ReserveParticles(newIndex + 1))
 					throw ParseException(ParseException::Corrupt, "Too many particles");
 
 				//Clear the particle, ready for our new properties
@@ -1405,7 +1432,7 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 	auto blockS = Vec2{ int(saveData[6]), int(saveData[7]) };
 	blockP = blockP.Clamp(blockS.OriginRect());
 
-	if (saveData[5]!=CELL || blockP.X+blockS.X>MAX_XCELLS || blockP.Y+blockS.Y>MAX_YCELLS)
+	if (saveData[5]!=CELL || blockP.X+blockS.X>LARGE_CELLS.X || blockP.Y+blockS.Y>LARGE_CELLS.Y)
 		throw ParseException(ParseException::InvalidDimensions, "Save too large");
 	int size = (unsigned)saveData[8];
 	size |= ((unsigned)saveData[9])<<8;
@@ -1444,7 +1471,8 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 		airMode = AIR_ON;
 	}
 
-	PlaneAdapter<std::vector<int>> particleIDMap(MAXRES, 0);
+	particles.resize(std::max(NPART, partS.X * partS.Y));
+	PlaneAdapter<std::vector<int>> particleIDMap(LARGE_CELLS * CELL, 0);
 
 	// load the required air state
 	for (auto bpos : RectSized(blockP, blockS).Range<TOP_TO_BOTTOM, LEFT_TO_RIGHT>())
@@ -2001,11 +2029,6 @@ void GameSave::readPSv(const std::vector<char> &dataVec)
 
 std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 {
-	if (blockSize.X > 255 || blockSize.Y > 255)
-	{
-		throw BuildException("simulation size not supported by the save format");
-	}
-
 	// minimum version this save is compatible with
 	// when building, this number may be increased depending on what elements are used
 	// or what properties are detected
@@ -2566,6 +2589,12 @@ std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 	minimumVersionNode["major"] = int(minimumVersion[0]);
 	minimumVersionNode["minor"] = int(minimumVersion[1]);
 
+	if (blockSize.X > MAX_HEADER_CELLS || blockSize.Y > MAX_HEADER_CELLS)
+	{
+		auto &worldSize = (b["worldSize"] = Bson::Type::objectValue);
+		worldSize["x"] = blockSize.X;
+		worldSize["y"] = blockSize.Y;
+	}
 	b["waterEEnabled"] = waterEEnabled;
 	b["legacyEnable"] = legacyEnable;
 	b["gravityEnable"] = gravityEnable;
@@ -2768,9 +2797,13 @@ std::pair<bool, std::vector<char>> GameSave::serialiseOPS() const
 	header[3] = '1';
 	header[4] = effectiveVersion[0];
 	header[5] = CELL;
-	header[6] = blockS.X;
-	header[7] = blockS.Y;
+	header[6] = std::min(blockS.X, MAX_HEADER_CELLS);
+	header[7] = std::min(blockS.Y, MAX_HEADER_CELLS);
 	auto finalDataLen = uint32_t(finalData.size());
+	if (finalData.size() > (blockS.X < MAX_HEADER_CELLS && blockS.Y < MAX_HEADER_CELLS ? size_t(209715200) : size_t(MAX_DATA_SIZE)))
+	{
+		throw BuildException("Too much data for a save");
+	}
 	header[8] = finalDataLen;
 	header[9] = finalDataLen >> 8;
 	header[10] = finalDataLen >> 16;
@@ -2906,7 +2939,7 @@ bool GameSave::PressureInTmp3(int type)
 
 GameSave& GameSave::operator << (Particle &v)
 {
-	if(particlesCount<int(particles.size()) && v.type)
+	if(v.type && ReserveParticles(particlesCount + 1))
 	{
 		particles[particlesCount++] = v;
 	}

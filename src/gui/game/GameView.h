@@ -57,6 +57,9 @@ private:
 	ui::Point panPoint{ 0, 0 };
 	std::unique_ptr<Graphics> worldGraphics; // the part of the world that is visible, and what is around it
 	Vec2<int> viewOrigin = { 0, 0 }; // position of the top left corner of worldGraphics in the world
+	Rect<int> worldBefore = RectSized(Vec2{ 0, 0 }, Vec2{ 0, 0 }); // before the latest change of its size, in new coordinates
+	uint64_t worldChangedAt = 0;
+	uint64_t cameraChangedAt = 0;
 	void PrepareWorldGraphics(const RendererFrame &frame);
 	void DrawWorld(Graphics *g) const;
 	int zoomWindowScan = 0; // the key that opened the zoom window, releasing it closes the window
@@ -187,6 +190,7 @@ private:
 	std::unique_ptr<RendererFrame> rendererThreadResult;
 	RendererStats rendererStats;
 	const RendererFrame *rendererFrame = nullptr;
+	RendererFrame shiftedFrame; // the latest frame after the world has grown, until there is a new one
 
 	SimFpsLimit simFpsLimit = FpsLimitExplicit{ 60.f };
 	void ApplySimFpsLimit();
@@ -281,16 +285,16 @@ public:
 	void SkipIntroText();
 	void ToggleIntroText();
 	void CameraChanged();
-	void WorldChanged(Vec2<int> shift); // after the simulation changed size and its contents moved
+	// After the simulation changed size and its contents moved. If before is not empty, the border moves
+	// from there to where it is now; it is in particles and new coordinates.
+	void WorldChanged(Vec2<int> shift, Rect<int> before);
 	void DrawFrame(Graphics *g, const RendererFrame &frame); // draw the visible part of the world
 	void DoKeyAction(KeyAction action, int scan);
 	void AdjustToolSize(int delta, bool logarithmic);
 	pixel GetPixelUnderMouse() const;
 
-	const RendererFrame &GetRendererFrame() const
-	{
-		return *rendererFrame;
-	}
+	const RendererFrame &GetRendererFrame(); // has all of the world, not only what is visible
+	void PrepareRenderer(bool everything = false); // before each RenderSimulation
 	// Call this before accessing Renderer "out of turn", e.g. from RenderView or GameModel. This *does not*
 	// include OptionsModel or Lua setting functions because they only access the RendererSettings
 	// in GameModel, or Lua drawing functions because they only access Renderer in eventTraitSimGraphics

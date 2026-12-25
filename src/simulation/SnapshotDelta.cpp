@@ -136,7 +136,20 @@ void FillHunkVectorPtr(const Item *oldItems, const Item *newItems, SnapshotDelta
 template<class Item>
 void FillHunkVector(const std::vector<Item> &oldItems, const std::vector<Item> &newItems, SnapshotDelta::HunkVector<Item> &out)
 {
-	FillHunkVectorPtr<Item>(oldItems.data(), newItems.data(), out, std::min(oldItems.size(), newItems.size()));
+	if (oldItems.size() != newItems.size())
+	{
+		// The size of the simulation has changed, nothing is where it was. Keep all of both.
+		auto &hunk = out.emplace_back();
+		hunk.offset = 0;
+		hunk.diffs.resize(std::max(oldItems.size(), newItems.size()));
+		for (auto i = 0U; i < hunk.diffs.size(); ++i)
+		{
+			hunk.diffs[i].oldItem = i < oldItems.size() ? oldItems[i] : Item{};
+			hunk.diffs[i].newItem = i < newItems.size() ? newItems[i] : Item{};
+		}
+		return;
+	}
+	FillHunkVectorPtr<Item>(oldItems.data(), newItems.data(), out, oldItems.size());
 }
 
 template<class Item>
@@ -165,9 +178,14 @@ void ApplyHunkVectorPtr(const SnapshotDelta::HunkVector<Item> &in, Item *items)
 }
 
 template<bool UseOld, class Item>
-void ApplyHunkVector(const SnapshotDelta::HunkVector<Item> &in, std::vector<Item> &items)
+void ApplyHunkVector(const SnapshotDelta::HunkVector<Item> &in, std::vector<Item> &items, size_t size)
 {
+	if (items.size() != size && in.size())
+	{
+		items.resize(std::max(size, in[0].diffs.size()));
+	}
 	ApplyHunkVectorPtr<UseOld, Item>(in, items.data());
+	items.resize(size);
 }
 
 template<bool UseOld, class Item>
@@ -226,26 +244,27 @@ std::unique_ptr<Snapshot> SnapshotDelta::Forward(const Snapshot &oldSnap)
 {
 	auto ptr = std::make_unique<Snapshot>(oldSnap);
 	auto &newSnap = *ptr;
-	ApplyHunkVector<false>(AirPressure    , newSnap.AirPressure    );
-	ApplyHunkVector<false>(AirVelocityX   , newSnap.AirVelocityX   );
-	ApplyHunkVector<false>(AirVelocityY   , newSnap.AirVelocityY   );
-	ApplyHunkVector<false>(AmbientHeat    , newSnap.AmbientHeat    );
-	ApplyHunkVector<false>(GravMass       , newSnap.GravMass       );
-	ApplyHunkVector<false>(GravMask       , newSnap.GravMask       );
-	ApplyHunkVector<false>(GravForceX     , newSnap.GravForceX     );
-	ApplyHunkVector<false>(GravForceY     , newSnap.GravForceY     );
-	ApplyHunkVector<false>(BlockMap       , newSnap.BlockMap       );
-	ApplyHunkVector<false>(ElecMap        , newSnap.ElecMap        );
-	ApplyHunkVector<false>(BlockAir       , newSnap.BlockAir       );
-	ApplyHunkVector<false>(BlockAirH      , newSnap.BlockAirH      );
-	ApplyHunkVector<false>(FanVelocityX   , newSnap.FanVelocityX   );
-	ApplyHunkVector<false>(FanVelocityY   , newSnap.FanVelocityY   );
-	ApplyHunkVector<false>(WirelessData   , newSnap.WirelessData   );
+	ApplySingleDiff<false>(XCells         , newSnap.XCells         );
+	ApplySingleDiff<false>(YCells         , newSnap.YCells         );
+	auto size = size_t(newSnap.XCells) * size_t(newSnap.YCells);
+	ApplyHunkVector<false>(AirPressure    , newSnap.AirPressure    , size);
+	ApplyHunkVector<false>(AirVelocityX   , newSnap.AirVelocityX   , size);
+	ApplyHunkVector<false>(AirVelocityY   , newSnap.AirVelocityY   , size);
+	ApplyHunkVector<false>(AmbientHeat    , newSnap.AmbientHeat    , size);
+	ApplyHunkVector<false>(GravMass       , newSnap.GravMass       , size);
+	ApplyHunkVector<false>(GravMask       , newSnap.GravMask       , size);
+	ApplyHunkVector<false>(GravForceX     , newSnap.GravForceX     , size);
+	ApplyHunkVector<false>(GravForceY     , newSnap.GravForceY     , size);
+	ApplyHunkVector<false>(BlockMap       , newSnap.BlockMap       , size);
+	ApplyHunkVector<false>(ElecMap        , newSnap.ElecMap        , size);
+	ApplyHunkVector<false>(BlockAir       , newSnap.BlockAir       , size);
+	ApplyHunkVector<false>(BlockAirH      , newSnap.BlockAirH      , size);
+	ApplyHunkVector<false>(FanVelocityX   , newSnap.FanVelocityX   , size);
+	ApplyHunkVector<false>(FanVelocityY   , newSnap.FanVelocityY   , size);
+	ApplyHunkVector<false>(WirelessData   , newSnap.WirelessData   , newSnap.WirelessData.size());
 	ApplySingleDiff<false>(signs          , newSnap.signs          );
 	ApplySingleDiff<false>(Authors        , newSnap.Authors        );
 	ApplySingleDiff<false>(FrameCount     , newSnap.FrameCount     );
-	ApplySingleDiff<false>(XCells         , newSnap.XCells         );
-	ApplySingleDiff<false>(YCells         , newSnap.YCells         );
 	ApplySingleDiff<false>(XOrigin        , newSnap.XOrigin        );
 	ApplySingleDiff<false>(YOrigin        , newSnap.YOrigin        );
 	ApplySingleDiff<false>(RngState       , newSnap.RngState       );
@@ -267,26 +286,27 @@ std::unique_ptr<Snapshot> SnapshotDelta::Restore(const Snapshot &newSnap)
 {
 	auto ptr = std::make_unique<Snapshot>(newSnap);
 	auto &oldSnap = *ptr;
-	ApplyHunkVector<true>(AirPressure    , oldSnap.AirPressure    );
-	ApplyHunkVector<true>(AirVelocityX   , oldSnap.AirVelocityX   );
-	ApplyHunkVector<true>(AirVelocityY   , oldSnap.AirVelocityY   );
-	ApplyHunkVector<true>(AmbientHeat    , oldSnap.AmbientHeat    );
-	ApplyHunkVector<true>(GravMass       , oldSnap.GravMass       );
-	ApplyHunkVector<true>(GravMask       , oldSnap.GravMask       );
-	ApplyHunkVector<true>(GravForceX     , oldSnap.GravForceX     );
-	ApplyHunkVector<true>(GravForceY     , oldSnap.GravForceY     );
-	ApplyHunkVector<true>(BlockMap       , oldSnap.BlockMap       );
-	ApplyHunkVector<true>(ElecMap        , oldSnap.ElecMap        );
-	ApplyHunkVector<true>(BlockAir       , oldSnap.BlockAir       );
-	ApplyHunkVector<true>(BlockAirH      , oldSnap.BlockAirH      );
-	ApplyHunkVector<true>(FanVelocityX   , oldSnap.FanVelocityX   );
-	ApplyHunkVector<true>(FanVelocityY   , oldSnap.FanVelocityY   );
-	ApplyHunkVector<true>(WirelessData   , oldSnap.WirelessData   );
+	ApplySingleDiff<true>(XCells         , oldSnap.XCells         );
+	ApplySingleDiff<true>(YCells         , oldSnap.YCells         );
+	auto size = size_t(oldSnap.XCells) * size_t(oldSnap.YCells);
+	ApplyHunkVector<true>(AirPressure    , oldSnap.AirPressure    , size);
+	ApplyHunkVector<true>(AirVelocityX   , oldSnap.AirVelocityX   , size);
+	ApplyHunkVector<true>(AirVelocityY   , oldSnap.AirVelocityY   , size);
+	ApplyHunkVector<true>(AmbientHeat    , oldSnap.AmbientHeat    , size);
+	ApplyHunkVector<true>(GravMass       , oldSnap.GravMass       , size);
+	ApplyHunkVector<true>(GravMask       , oldSnap.GravMask       , size);
+	ApplyHunkVector<true>(GravForceX     , oldSnap.GravForceX     , size);
+	ApplyHunkVector<true>(GravForceY     , oldSnap.GravForceY     , size);
+	ApplyHunkVector<true>(BlockMap       , oldSnap.BlockMap       , size);
+	ApplyHunkVector<true>(ElecMap        , oldSnap.ElecMap        , size);
+	ApplyHunkVector<true>(BlockAir       , oldSnap.BlockAir       , size);
+	ApplyHunkVector<true>(BlockAirH      , oldSnap.BlockAirH      , size);
+	ApplyHunkVector<true>(FanVelocityX   , oldSnap.FanVelocityX   , size);
+	ApplyHunkVector<true>(FanVelocityY   , oldSnap.FanVelocityY   , size);
+	ApplyHunkVector<true>(WirelessData   , oldSnap.WirelessData   , oldSnap.WirelessData.size());
 	ApplySingleDiff<true>(signs          , oldSnap.signs          );
 	ApplySingleDiff<true>(Authors        , oldSnap.Authors        );
 	ApplySingleDiff<true>(FrameCount     , oldSnap.FrameCount     );
-	ApplySingleDiff<true>(XCells         , oldSnap.XCells         );
-	ApplySingleDiff<true>(YCells         , oldSnap.YCells         );
 	ApplySingleDiff<true>(XOrigin        , oldSnap.XOrigin        );
 	ApplySingleDiff<true>(YOrigin        , oldSnap.YOrigin        );
 	ApplySingleDiff<true>(RngState       , oldSnap.RngState       );

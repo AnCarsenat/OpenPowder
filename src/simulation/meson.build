@@ -21,6 +21,7 @@ powder_files += files(
 	'AccessPropertyParse.cpp',
 	'Editing.cpp',
 	'LiquidLevel.cpp',
+	'WorldSize.cpp',
 	'SimTool.cpp',
 	'ToolClasses.cpp',
 	'Snapshot.cpp',

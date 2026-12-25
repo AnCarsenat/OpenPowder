@@ -79,6 +79,7 @@ GameModel::GameModel(GameView *newView):
 
 	//Load config into renderer
 	auto &prefs = GlobalPrefs::Ref();
+	sim->skipTiles = prefs.Get("Simulation.SkipTiles", true); // for checking that this changes nothing
 
 	auto handleOldModes = [&prefs](ByteString prefName, ByteString oldPrefName, uint32_t defaultValue, auto setFunc) {
 		auto pref = prefs.Get<uint32_t>(prefName);
@@ -878,9 +879,15 @@ void GameModel::SetSave(std::unique_ptr<SaveInfo> newSave, bool invertIncludePre
 		SaveToSimParameters(*saveData);
 		sim->clear_sim();
 		view->PauseRendererThread();
-		SetWorldSize(saveData->WorldSize());
-		ren->ClearAccumulation();
-		sim->Load(saveData, !invertIncludePressure, { 0, 0 });
+		if (SetWorldSize(saveData->WorldSize()))
+		{
+			ren->ClearAccumulation();
+			sim->Load(saveData, !invertIncludePressure, { 0, 0 });
+		}
+		else
+		{
+			new ErrorMessage("Cannot open", String::Build("This simulation needs more memory than the limit of ", GetWorldMemoryLimit(), " MB, see World memory in the settings."));
+		}
 		// This save was created before logging existed
 		// Add in the correct info
 		if (saveData->authors.size() == 0)
@@ -931,9 +938,15 @@ void GameModel::SetSaveFile(std::unique_ptr<SaveFile> newSave, bool invertInclud
 		SaveToSimParameters(*saveData);
 		sim->clear_sim();
 		view->PauseRendererThread();
-		SetWorldSize(saveData->WorldSize());
-		ren->ClearAccumulation();
-		sim->Load(saveData, !invertIncludePressure, { 0, 0 });
+		if (SetWorldSize(saveData->WorldSize()))
+		{
+			ren->ClearAccumulation();
+			sim->Load(saveData, !invertIncludePressure, { 0, 0 });
+		}
+		else
+		{
+			new ErrorMessage("Cannot open", String::Build("This simulation needs more memory than the limit of ", GetWorldMemoryLimit(), " MB, see World memory in the settings."));
+		}
 		Client::Ref().OverwriteAuthorInfo(saveData->authors);
 	}
 
@@ -1227,18 +1240,42 @@ void GameModel::FrameStep(int frames)
 	queuedFrames += frames;
 }
 
-void GameModel::SetWorldSize(Vec2<int> cells)
+bool GameModel::SetWorldSize(Vec2<int> cells)
 {
 	if (sim->cells == cells)
 	{
-		return;
+		return true;
+	}
+	if (!WorldFitsMemory(cells, 0))
+	{
+		return false;
 	}
 	auto frameCount = sim->frameCount;
 	auto ensureDeterminism = sim->ensureDeterminism;
-	sim->SetWorldSize(cells);
+	try
+	{
+		sim->SetWorldSize(cells);
+	}
+	catch (const std::bad_alloc &)
+	{
+		return false;
+	}
 	sim->frameCount = frameCount;
 	sim->ensureDeterminism = ensureDeterminism;
 	ren->ClearAccumulation();
+	return true;
+}
+
+int GameModel::GetWorldMemoryLimit()
+{
+	return std::clamp(GlobalPrefs::Ref().Get("Simulation.WorldMemoryLimit", 2048), 64, MAX_WORLD_MEMORY);
+}
+
+bool GameModel::WorldFitsMemory(Vec2<int> cells, int particleCount)
+{
+	// Particles are copied for the thread that draws them.
+	auto needed = WorldMemory(cells) + int64_t(particleCount) * int64_t(sizeof(Particle)) * 2;
+	return ValidWorldSize(cells) && needed <= int64_t(GetWorldMemoryLimit()) * 1024 * 1024;
 }
 
 WorldSizeMode GameModel::GetWorldSizeMode()
@@ -1250,7 +1287,7 @@ WorldSizeMode GameModel::GetWorldSizeMode()
 
 void GameModel::ClearSimulation()
 {
-	SetWorldSize(GetWorldSizeMode() == worldSizeLarge ? MAXCELLS : CELLS);
+	SetWorldSize(GetWorldSizeMode() == worldSizeLarge ? LARGE_CELLS : CELLS);
 
 	//Load defaults
 	sim->gravityMode = GRAV_VERTICAL;

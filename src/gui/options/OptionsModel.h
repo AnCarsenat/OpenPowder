@@ -43,6 +43,8 @@ public:
 	void SetConvectionMode(int convMode);
 	int GetWorldSizeMode();
 	void SetWorldSizeMode(int mode);
+	int GetWorldMemoryLimit();
+	void SetWorldMemoryLimit(int limit);
 	int GetEdgeMode();
 	void SetEdgeMode(int edgeMode);
 	TempScale GetTemperatureScale();

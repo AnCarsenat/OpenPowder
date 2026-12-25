@@ -279,7 +279,9 @@ public:
 	bool GetGravityGrid();
 	void ShowGridCheckerboard(bool enableCheckerboard);
 	bool GetGridCheckerboard();
-	void SetWorldSize(Vec2<int> cells); // clears the simulation if the size changes
+	bool SetWorldSize(Vec2<int> cells); // clears the simulation if the size changes, false if there is not enough memory
+	static int GetWorldMemoryLimit(); // in MB
+	static bool WorldFitsMemory(Vec2<int> cells, int particleCount);
 	static WorldSizeMode GetWorldSizeMode();
 	void ClearSimulation();
 	std::vector<Menu*> GetMenuList();

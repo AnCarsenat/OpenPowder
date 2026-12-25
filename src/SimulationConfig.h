@@ -20,19 +20,25 @@ constexpr int YRES   = RES.Y;
 constexpr int NPART  = XRES * YRES;
 
 // CELLS and everything derived from it above is the size of the simulation in the official game, and also
-// the only size that the official server accepts. Simulations can have a different size at run time, up to
-// this one; see Simulation::SetWorldSize. The size of a save has to fit in one byte along both dimensions.
-constexpr Vec2<int> MAXCELLS = Vec2(255, 160);
-static_assert(MAXCELLS.X <= 255 && MAXCELLS.Y <= 255);
-constexpr Vec2<int> MAXRES = MAXCELLS * CELL;
-constexpr Rect<int> WORLD_SIZES = RectBetween(CELLS, MAXCELLS); // in cells
+// the only size that the official server accepts. Simulations can be bigger at run time, as far as there is
+// memory for it; see Simulation::SetWorldSize and WorldMemory.
+constexpr Vec2<int> LARGE_CELLS = Vec2(255, 160); // for those who want a big world from the start
+constexpr int MAX_WORLD_CELLS = 1 << 18; // along one side, more is too far away for the precision of floats
 
-constexpr int MAX_XCELLS = MAXCELLS.X;
-constexpr int MAX_YCELLS = MAXCELLS.Y;
-constexpr int MAX_NCELL  = MAX_XCELLS * MAX_YCELLS;
-constexpr int MAX_XRES   = MAXRES.X;
-constexpr int MAX_YRES   = MAXRES.Y;
-constexpr int MAX_NPART  = MAX_XRES * MAX_YRES;
+constexpr int64_t MAX_WORLD_AREA = 1 << 22; // in cells, saves of bigger worlds would be refused for being too big
+
+constexpr bool ValidWorldSize(Vec2<int> cells)
+{
+	return cells.X >= CELLS.X && cells.Y >= CELLS.Y && cells.X <= MAX_WORLD_CELLS && cells.Y <= MAX_WORLD_CELLS && int64_t(cells.X) * cells.Y <= MAX_WORLD_AREA;
+}
+
+constexpr int MAX_WORLD_MEMORY = 8192; // in MB
+
+// About how much memory a world of this size needs, in bytes, without particles.
+constexpr int64_t WorldMemory(Vec2<int> cells)
+{
+	return int64_t(cells.X) * cells.Y * (CELL * CELL * 48 + 128);
+}
 
 constexpr int XCNTR = XRES / 2;
 constexpr int YCNTR = YRES / 2;

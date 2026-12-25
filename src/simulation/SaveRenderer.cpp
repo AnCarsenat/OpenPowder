@@ -46,5 +46,11 @@ std::unique_ptr<VideoBuffer> SaveRenderer::Render(const GameSave *save, bool fir
 	auto &video = ren->GetVideo();
 	tempThumb->BlendImage(video.data(), 0xFF, video.Size().OriginRect());
 
+	if (sim->cells != LARGE_CELLS && !(sim->cells == CELLS))
+	{
+		// don't keep the memory for a big world
+		ren.reset();
+		sim.reset();
+	}
 	return tempThumb;
 }

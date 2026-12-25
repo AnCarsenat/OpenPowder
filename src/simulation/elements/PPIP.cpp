@@ -64,12 +64,12 @@ constexpr int PPIP_TMPFLAG_TRIGGER_REVERSE = 0x04000000;
 void Element_PPIP_flood_trigger(Simulation * sim, int x, int y, int sparkedBy)
 {
 	int coord_stack_limit = sim->xres*sim->yres;
-	unsigned short (*coord_stack)[2];
+	int (*coord_stack)[2];
 	int coord_stack_size = 0;
 	int x1, x2;
 
 	Particle * parts = sim->parts;
-	int (*pmap)[MAX_XRES] = sim->pmap;
+	MapView<int> pmap = sim->pmap;
 	int t = TYP(pmap[y][x]);
 	if (t != PT_PIPE && t != PT_PPIP)
 		return;
@@ -85,7 +85,7 @@ void Element_PPIP_flood_trigger(Simulation * sim, int x, int y, int sparkedBy)
 	if (prop == 0 || (t != PT_PPIP && sparkedBy != PT_HEAC) || (parts[ID(pmap[y][x])].tmp & prop))
 		return;
 
-	coord_stack = new unsigned short[coord_stack_limit][2];
+	coord_stack = new int[coord_stack_limit][2];
 	coord_stack[coord_stack_size][0] = x;
 	coord_stack[coord_stack_size][1] = y;
 	coord_stack_size++;

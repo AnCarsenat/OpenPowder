@@ -4,6 +4,7 @@
 #include "common/tpt-rand.h"
 #include <cmath>
 #include <algorithm>
+#include <bit>
 
 void Air::make_kernel(void) //used for velocity
 {
@@ -67,18 +68,85 @@ static float vorticityBmap(const Simulation & sm, int y, int x)
 void Air::Clear()
 {
 	collectEffects = false;
-	std::fill(&sim.pv[0][0], &sim.pv[0][0]+MAX_NCELL, edgePressure);
-	std::fill(&sim.vx[0][0], &sim.vx[0][0]+MAX_NCELL, edgeVelocityX);
-	std::fill(&sim.vy[0][0], &sim.vy[0][0]+MAX_NCELL, edgeVelocityY);
+	sim.pv.Fill(edgePressure);
+	sim.vx.Fill(edgeVelocityX);
+	sim.vy.Fill(edgeVelocityY);
 }
 
 void Air::ClearAirH()
 {
-	std::fill(&sim.hv[0][0], &sim.hv[0][0]+MAX_NCELL, ambientAirTemp);
+	sim.hv.Fill(ambientAirTemp);
 }
 
 // Used when updating temp or velocity from far away
 const float advDistanceMult = 0.7f;
+
+void Air::WorldResized()
+{
+	emptyTiles.Fill(0);
+}
+
+void Air::FindActiveTiles(bool heat)
+{
+	auto count = Vec2{ (sim.xcells + tileSize - 1) / tileSize, (sim.ycells + tileSize - 1) / tileSize };
+	if (busyTiles.Size() != count)
+	{
+		busyTiles = Map2D<unsigned char>(count);
+		activeTiles = Map2D<unsigned char>(count);
+		emptyTiles = Map2D<unsigned char>(count);
+	}
+	// Compares bits because -0 is not the same as 0 everywhere.
+	auto toBits = [](float value) {
+		return std::bit_cast<uint32_t>(value);
+	};
+	auto resting = toBits(ambientAirTemp);
+	for (auto tile : count.OriginRect())
+	{
+		auto area = RectSized(tile * tileSize, Vec2{ tileSize, tileSize }) & sim.cells.OriginRect();
+		uint32_t busy = 0;
+		for (auto y = area.pos.Y; y < area.pos.Y + area.size.Y && !busy; y++)
+		{
+			auto *vx = &sim.vx[y][area.pos.X];
+			auto *vy = &sim.vy[y][area.pos.X];
+			auto *pv = &sim.pv[y][area.pos.X];
+			auto *hv = &sim.hv[y][area.pos.X];
+			auto *bmap = &sim.bmap[y][area.pos.X];
+			for (auto x = 0; x < area.size.X; x++)
+			{
+				busy |= toBits(vx[x]) | toBits(vy[x]);
+				busy |= heat ? toBits(hv[x]) ^ resting : toBits(pv[x]) | uint32_t(bmap[x] == WL_FAN);
+			}
+		}
+		busyTiles[tile.Y][tile.X] = busy ? 1 : 0;
+	}
+	auto canSkip = sim.skipTiles && (heat ? restingTemp == ambientAirTemp : !(toBits(edgePressure) | toBits(edgeVelocityX) | toBits(edgeVelocityY)));
+	activeTiles.Fill(canSkip ? 0 : 1);
+	if (canSkip)
+	{
+		for (auto tile : count.OriginRect())
+		{
+			if (busyTiles[tile.Y][tile.X])
+			{
+				activeTiles.Fill(RectSized(tile - Vec2{ 1, 1 }, Vec2{ 3, 3 }) & count.OriginRect(), 1);
+			}
+		}
+	}
+}
+
+template<class Func>
+void Air::ForEachInactiveRow(Func func)
+{
+	for (auto y = 0; y < sim.ycells; y++)
+	{
+		for (auto x = 0; x < sim.xcells; x += tileSize)
+		{
+			if (!activeTiles[y / tileSize][x / tileSize])
+			{
+				func(y, x, std::min(x + tileSize, sim.xcells));
+			}
+		}
+	}
+}
 
 // The sizes are template parameters because loops with constant bounds are faster, and because with
 // -ffast-math the compiler rounds differently if they aren't, which would make standard size
@@ -105,10 +173,21 @@ void Air::update_airh_impl()
 		hv[ycells-2][i] = ambientAirTemp;
 		hv[ycells-1][i] = ambientAirTemp;
 	}
+	if constexpr (!constantXCells)
+	{
+		FindActiveTiles(true);
+	}
 	for (auto y=0; y<ycells; y++) //update air temp and velocity
 	{
 		for (auto x=0; x<xcells; x++)
 		{
+			if constexpr (!constantXCells)
+			{
+				if (SkipInactive(x, y))
+				{
+					continue;
+				}
+			}
 			auto dh = 0.0f;
 			auto dx = 0.0f;
 			auto dy = 0.0f;
@@ -259,7 +338,40 @@ void Air::update_airh_impl()
 			vy[y][x] = dvy;
 		}
 	}
-	memcpy(hv, ohv, sizeof(hv));
+	if constexpr (!constantXCells)
+	{
+		ForEachInactiveRow([this](int y, int first, int end) {
+			std::fill(&ohv[y][first], &ohv[y][first] + (end - first), ambientAirTemp);
+		});
+		if (restingTemp != ambientAirTemp)
+		{
+			// Nothing was skipped. See whether that would have been right.
+			auto stable = true;
+			auto found = false;
+			for (auto tile : busyTiles.Size().OriginRect())
+			{
+				auto busy = false;
+				for (auto p : RectSized(tile - Vec2{ 1, 1 }, Vec2{ 3, 3 }) & busyTiles.Size().OriginRect())
+				{
+					busy = busy || busyTiles[p.Y][p.X];
+				}
+				if (busy)
+				{
+					continue;
+				}
+				found = true;
+				for (auto p : RectSized(tile * tileSize, Vec2{ tileSize, tileSize }) & sim.cells.OriginRect())
+				{
+					stable = stable && ohv[p.Y][p.X] == ambientAirTemp && vx[p.Y][p.X] == 0.0f && vy[p.Y][p.X] == 0.0f;
+				}
+			}
+			if (found && stable)
+			{
+				restingTemp = ambientAirTemp;
+			}
+		}
+	}
+	std::swap(hv, ohv);
 }
 
 static float Mix(float a, float b, float f)
@@ -311,10 +423,22 @@ void Air::update_air_impl()
 			vy[ycells-1][i] = Mix(edgeVelocityY, vy[ycells-1][i], 0.9f);
 		}
 
+		if constexpr (!constantXCells)
+		{
+			FindActiveTiles(false);
+		}
+
 		for (auto j=1; j<ycells-1; j++) //clear some velocities near walls
 		{
 			for (auto i=1; i<xcells-1; i++)
 			{
+				if constexpr (!constantXCells)
+				{
+					if (SkipInactive(i, j))
+					{
+						continue;
+					}
+				}
 				if (bmap_blockair[j][i])
 				{
 					vx[j][i] = 0.0f;
@@ -331,6 +455,13 @@ void Air::update_air_impl()
 		{
 			for (auto x=1; x<xcells-1; x++)
 			{
+				if constexpr (!constantXCells)
+				{
+					if (SkipInactive(x, y))
+					{
+						continue;
+					}
+				}
 				auto dp = 0.0f;
 				dp += vx[y][x-1] - vx[y][x+1];
 				dp += vy[y-1][x] - vy[y+1][x];
@@ -343,6 +474,13 @@ void Air::update_air_impl()
 		{
 			for (auto x=1; x<xcells-1; x++)
 			{
+				if constexpr (!constantXCells)
+				{
+					if (SkipInactive(x, y))
+					{
+						continue;
+					}
+				}
 				auto dx = 0.0f;
 				auto dy = 0.0f;
 				dx += pv[y][x-1] - pv[y][x+1];
@@ -362,6 +500,13 @@ void Air::update_air_impl()
 		{
 			for (auto x=0; x<xcells; x++)
 			{
+				if constexpr (!constantXCells)
+				{
+					if (SkipInactive(x, y))
+					{
+						continue;
+					}
+				}
 				auto dx = 0.0f;
 				auto dy = 0.0f;
 				auto dp = 0.0f;
@@ -503,9 +648,25 @@ void Air::update_air_impl()
 				opv[y][x] = dp;
 			}
 		}
-		memcpy(vx, ovx, sizeof(vx));
-		memcpy(vy, ovy, sizeof(vy));
-		memcpy(pv, opv, sizeof(pv));
+		if constexpr (!constantXCells)
+		{
+			ForEachInactiveRow([this](int y, int first, int end) {
+				if (!emptyTiles[y / tileSize][first / tileSize])
+				{
+					std::fill(&ovx[y][first], &ovx[y][first] + (end - first), 0.0f);
+					std::fill(&ovy[y][first], &ovy[y][first] + (end - first), 0.0f);
+					std::fill(&opv[y][first], &opv[y][first] + (end - first), 0.0f);
+				}
+			});
+			// These now get what was there before the update, which is nothing in tiles that aren't active.
+			for (auto tile : emptyTiles.Size().OriginRect())
+			{
+				emptyTiles[tile.Y][tile.X] = !activeTiles[tile.Y][tile.X];
+			}
+		}
+		std::swap(vx, ovx);
+		std::swap(vy, ovy);
+		std::swap(pv, opv);
 	}
 }
 
@@ -514,10 +675,6 @@ void Air::update_airh(void)
 	if (sim.cells == CELLS)
 	{
 		update_airh_impl<XCELLS, YCELLS>();
-	}
-	else if (sim.cells == MAXCELLS)
-	{
-		update_airh_impl<MAX_XCELLS, MAX_YCELLS>();
 	}
 	else
 	{
@@ -530,10 +687,6 @@ void Air::update_air(void)
 	if (sim.cells == CELLS)
 	{
 		update_air_impl<XCELLS, YCELLS>();
-	}
-	else if (sim.cells == MAXCELLS)
-	{
-		update_air_impl<MAX_XCELLS, MAX_YCELLS>();
 	}
 	else
 	{
@@ -607,16 +760,6 @@ Air::Air(Simulation & simulation):
 {
 	//Simulation should do this.
 	make_kernel();
-	std::fill(&bmap_blockair [0][0], &bmap_blockair [0][0] + MAX_NCELL, 0);
-	std::fill(&bmap_blockairh[0][0], &bmap_blockairh[0][0] + MAX_NCELL, 0);
-	std::fill(&sim.vx[0][0], &sim.vx[0][0] + MAX_NCELL, 0.0f);
-	std::fill(&ovx   [0][0], &ovx   [0][0] + MAX_NCELL, 0.0f);
-	std::fill(&sim.vy[0][0], &sim.vy[0][0] + MAX_NCELL, 0.0f);
-	std::fill(&ovy   [0][0], &ovy   [0][0] + MAX_NCELL, 0.0f);
-	std::fill(&sim.hv[0][0], &sim.hv[0][0] + MAX_NCELL, 0.0f);
-	std::fill(&ohv   [0][0], &ohv   [0][0] + MAX_NCELL, 0.0f);
-	std::fill(&sim.pv[0][0], &sim.pv[0][0] + MAX_NCELL, 0.0f);
-	std::fill(&opv   [0][0], &opv   [0][0] + MAX_NCELL, 0.0f);
 }
 
 void Air::BeginParticles()
@@ -626,9 +769,13 @@ void Air::BeginParticles()
 	{
 		return;
 	}
-	std::copy(&sim.vx[0][0], &sim.vx[0][0] + MAX_NCELL, &frameVx[0][0]);
-	std::copy(&sim.vy[0][0], &sim.vy[0][0] + MAX_NCELL, &frameVy[0][0]);
-	std::fill(&effects[0][0], &effects[0][0] + MAX_NCELL, ParticleEffect{});
+	frameVx = sim.vx;
+	frameVy = sim.vy;
+	if (effects.Size() != sim.cells)
+	{
+		effects = Map2D<ParticleEffect>(sim.cells);
+	}
+	effects.Fill(ParticleEffect{});
 }
 
 void Air::EndParticles()

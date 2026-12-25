@@ -41,5 +41,5 @@ struct RendererSettings
 	float fireIntensity = 1;
 	HdispLimit wantHdispLimitMin = HdispLimitExplicit{ MIN_TEMP };
 	HdispLimit wantHdispLimitMax = HdispLimitExplicit{ MAX_TEMP };
-	Rect<int> autoHdispLimitArea = MAXRES.OriginRect();
+	Rect<int> autoHdispLimitArea = Vec2{ MAX_WORLD_CELLS * CELL, MAX_WORLD_CELLS * CELL }.OriginRect();
 };

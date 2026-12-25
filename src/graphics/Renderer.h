@@ -3,6 +3,7 @@
 #include "RasterDrawMethods.h"
 #include "gui/game/RenderPreset.h"
 #include "RendererSettings.h"
+#include "common/Map2D.h"
 #include "common/tpt-rand.h"
 #include "RendererFrame.h"
 #include <cstdint>
@@ -32,22 +33,25 @@ class Renderer : private RendererSettings, public RasterDrawMethods<Renderer>
 {
 	RendererFrame video;
 	void ClearVideo();
-	std::array<pixel, RendererFrameSize.X * RendererFrameSize.Y> persistentVideo;
+	RendererFrame persistentVideo;
 	RendererFrame warpVideo;
 	RendererStats stats;
 
 	Rect<int> GetClipRect() const
 	{
-		return video.Size().OriginRect();
+		return video.Area();
 	}
 
 	friend struct RasterDrawMethods<Renderer>;
 
 	RNG rng;
-	unsigned char fire_r[MAX_YCELLS][MAX_XCELLS];
-	unsigned char fire_g[MAX_YCELLS][MAX_XCELLS];
-	unsigned char fire_b[MAX_YCELLS][MAX_XCELLS];
+	Map2D<unsigned char> fire_r{ CELLS };
+	Map2D<unsigned char> fire_g{ CELLS };
+	Map2D<unsigned char> fire_b{ CELLS };
 	unsigned int fire_alpha[CELL*3][CELL*3];
+
+	std::optional<Rect<int>> view;
+	Rect<int> VisibleCells(int margin) const; // margin is in cells
 
 	void DrawBlob(Vec2<int> pos, RGB colour);
 	void DrawWalls();
@@ -71,6 +75,19 @@ public:
 	void ApproximateAccumulation();
 	void ClearAccumulation();
 	void Clear();
+
+	// Only draw this area from the next Clear on, in particles. By default, everything is drawn.
+	std::optional<Rect<int>> GetView() const
+	{
+		return view;
+	}
+	void SetView(std::optional<Rect<int>> newView)
+	{
+		view = newView;
+	}
+
+	// To be called when the world is resized, so that what is left of earlier frames is in the right place.
+	void WorldResized(Vec2<int> cells, Vec2<int> shift);
 
 	const RendererFrame &GetVideo() const
 	{

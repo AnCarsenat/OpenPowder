@@ -29,7 +29,8 @@ void Renderer::RenderSimulation()
 
 	if (displayMode & DISPLAY_PERS)
 	{
-		std::transform(video.RowIterator({ 0, 0 }), video.RowIterator({ 0, sim->yres }), persistentVideo.begin(), [](pixel p) {
+		persistentVideo.SetArea(video.Area());
+		std::transform(video.data(), video.data() + video.Size().X * video.Size().Y, persistentVideo.data(), [](pixel p) {
 			return RGB::Unpack(p).Decay().Pack();
 		});
 	}
@@ -59,15 +60,16 @@ void Renderer::ApproximateAccumulation()
 
 void Renderer::render_gravlensing(const RendererFrame &source)
 {
-	for (auto p : sim->res.OriginRect())
+	auto area = sim->res.OriginRect() & source.Area();
+	for (auto p : area)
 	{
 		auto cp = p / CELL;
 		auto rp = Vec2{ int(p.X - sim->gravOut.forceX[cp] * 0.75f  + 0.5f), int(p.Y - sim->gravOut.forceY[cp] * 0.75f  + 0.5f) };
 		auto gp = Vec2{ int(p.X - sim->gravOut.forceX[cp] * 0.875f + 0.5f), int(p.Y - sim->gravOut.forceY[cp] * 0.875f + 0.5f) };
 		auto bp = Vec2{ int(p.X - sim->gravOut.forceX[cp]          + 0.5f), int(p.Y - sim->gravOut.forceY[cp]          + 0.5f) };
-		if (sim->res.OriginRect().Contains(rp) &&
-		    sim->res.OriginRect().Contains(gp) &&
-		    sim->res.OriginRect().Contains(bp))
+		if (area.Contains(rp) &&
+		    area.Contains(gp) &&
+		    area.Contains(bp))
 		{
 			auto v = RGB::Unpack(video[p]);
 			video[p] = RGB(
@@ -260,8 +262,9 @@ void Renderer::render_parts()
 		int gs4 = gridSize*4;
 		if (gs4 > 0) // prevent a division by 0
 		{
-			for (ny=0; ny<sim->yres; ny++)
-				for (nx=0; nx<sim->xres; nx++)
+			auto area = sim->res.OriginRect() & video.Area();
+			for (ny=area.pos.Y; ny<area.pos.Y+area.size.Y; ny++)
+				for (nx=area.pos.X; nx<area.pos.X+area.size.X; nx++)
 				{
 					if (gridCheckerboard)
 					{
@@ -279,6 +282,9 @@ void Renderer::render_parts()
 		}
 	}
 	stats.foundParticles = 0;
+	// Effects of particles that are not in the picture can still reach into it.
+	constexpr auto effectRange = 200;
+	auto drawnArea = findingElement ? sim->res.OriginRect() : video.Area().Inset(-effectRange); // finding also counts them
 	std::vector<int> stickmen; // Contains IDs of STKM, STKM2, FIGH
 
 	auto renderPart = [&](int i, bool deferStickmen) {
@@ -294,7 +300,7 @@ void Renderer::render_parts()
 			nx = (int)(sim->parts[i].x+0.5f);
 			ny = (int)(sim->parts[i].y+0.5f);
 
-			if(nx >= sim->xres || nx < 0 || ny >= sim->yres || ny < 0)
+			if(nx >= sim->xres || nx < 0 || ny >= sim->yres || ny < 0 || !drawnArea.Contains({ nx, ny }))
 				return;
 
 			// Don't draw a particle if there's an energy particle on top, except for stickmen
@@ -738,7 +744,7 @@ void Renderer::render_parts()
 				}
 				if(pixel_mode & PMODE_FLAT)
 				{
-					video[{ nx, ny }] = RGB(colr, colg, colb).Pack();
+					DrawPixel({ nx, ny }, RGB(colr, colg, colb));
 				}
 				if(pixel_mode & PMODE_BLEND)
 				{
@@ -750,7 +756,7 @@ void Renderer::render_parts()
 				}
 				if(pixel_mode & PMODE_BLOB)
 				{
-					video[{ nx, ny }] = RGB(colr, colg, colb).Pack();
+					DrawPixel({ nx, ny }, RGB(colr, colg, colb));
 
 					BlendPixel({ nx+1, ny }, RGBA(colr, colg, colb, 223));
 					BlendPixel({ nx-1, ny }, RGBA(colr, colg, colb, 223));
@@ -988,8 +994,9 @@ void Renderer::draw_other() // EMP effect
 		if (g>255) g=255;
 		if (b>255) g=255;
 		if (a>255) a=255;
-		for (j=0; j<sim->yres; j++)
-			for (i=0; i<sim->xres; i++)
+		auto area = sim->res.OriginRect() & video.Area();
+		for (j=area.pos.Y; j<area.pos.Y+area.size.Y; j++)
+			for (i=area.pos.X; i<area.pos.X+area.size.X; i++)
 			{
 				BlendPixel({ i, j }, RGBA(r, g, b, a));
 			}
@@ -1002,7 +1009,7 @@ void Renderer::draw_grav_zones()
 	{
 		return;
 	}
-	for (auto p : sim->cells.OriginRect())
+	for (auto p : VisibleCells(0))
 	{
 		if (sim->gravIn.mask[p])
 		{
@@ -1021,7 +1028,7 @@ void Renderer::draw_grav()
 	{
 		return;
 	}
-	for (auto p : sim->cells.OriginRect())
+	for (auto p : VisibleCells(50))
 	{
 		auto gx = sim->gravOut.forceX[p];
 		auto gy = sim->gravOut.forceY[p];
@@ -1058,13 +1065,14 @@ void Renderer::draw_air()
 	if(!(displayMode & DISPLAY_AIR))
 		return;
 	int x, y, i, j;
-	auto *pv = sim->pv;
-	auto *hv = sim->hv;
-	auto *vx = sim->vx;
-	auto *vy = sim->vy;
+	auto &pv = sim->pv;
+	auto &hv = sim->hv;
+	auto &vx = sim->vx;
+	auto &vy = sim->vy;
 	auto c = 0x000000_rgb;
-	for (y=0; y<sim->ycells; y++)
-		for (x=0; x<sim->xcells; x++)
+	auto area = VisibleCells(0);
+	for (y=area.pos.Y; y<area.pos.Y+area.size.Y; y++)
+		for (x=area.pos.X; x<area.pos.X+area.size.X; x++)
 		{
 			if (displayMode & DISPLAY_AIRP)
 			{
@@ -1139,8 +1147,9 @@ void Renderer::DrawWalls()
 {
 	auto &sd = SimulationData::CRef();
 	auto &wtypes = sd.wtypes;
-	for (int y = 0; y < sim->ycells; y++)
-		for (int x =0; x < sim->xcells; x++)
+	auto area = VisibleCells(0);
+	for (int y = area.pos.Y; y < area.pos.Y + area.size.Y; y++)
+		for (int x = area.pos.X; x < area.pos.X + area.size.X; x++)
 			if (sim->bmap[y][x])
 			{
 				unsigned char wt = sim->bmap[y][x];
@@ -1395,8 +1404,18 @@ void Renderer::render_fire()
 	if(!(renderMode & FIREMODE))
 		return;
 	int i,j,x,y,r,g,b,a;
-	for (j=0; j<sim->ycells; j++)
-		for (i=0; i<sim->xcells; i++)
+	auto area = VisibleCells(50);
+	auto isEmpty = [this](int row) {
+		return row < 0 || row >= sim->ycells || (fire_r.IsRowZero(row) && fire_g.IsRowZero(row) && fire_b.IsRowZero(row));
+	};
+	auto aboveEmpty = isEmpty(area.pos.Y-1);
+	auto empty = isEmpty(area.pos.Y);
+	for (j=area.pos.Y; j<area.pos.Y+area.size.Y; j++)
+	{
+		auto belowEmpty = isEmpty(j+1);
+		if (aboveEmpty && empty && belowEmpty)
+			continue; // nothing glows here or next to here
+		for (i=area.pos.X; i<area.pos.X+area.size.X; i++)
 		{
 			r = fire_r[j][i];
 			g = fire_g[j][i];
@@ -1428,6 +1447,9 @@ void Renderer::render_fire()
 			fire_g[j][i] = g>4 ? g-4 : 0;
 			fire_b[j][i] = b>4 ? b-4 : 0;
 		}
+		aboveEmpty = isEmpty(j); // it may have spread to here
+		empty = belowEmpty;
+	}
 }
 
 RGB HeatToColour(float temp, float hdispLimitMin, float hdispLimitMax)
@@ -1564,7 +1586,7 @@ void Renderer::AdjustHdispLimit()
 		}
 		if (sim->aheat_enable && (displayMode & DISPLAY_AIR) && (displayMode & DISPLAY_AIRH))
 		{
-			auto *hv = sim->hv;
+			auto &hv = sim->hv;
 			for (auto p : sim->cells.OriginRect())
 			{
 				visit(p * CELL, hv[p.Y][p.X]);
@@ -1600,23 +1622,54 @@ void Renderer::AdjustHdispLimit()
 
 void Renderer::ClearVideo()
 {
-	for (int y = 0; y < sim->yres; y++)
-	{
-		std::fill_n(video.RowIterator({ 0, y }), sim->xres + BARSIZE, 0);
-	}
+	std::fill_n(video.data(), video.Size().X * video.Size().Y, 0);
+}
+
+Rect<int> Renderer::VisibleCells(int margin) const
+{
+	auto area = video.Area();
+	auto first = area.pos / CELL;
+	auto last = (area.pos + area.size - Vec2{ 1, 1 }) / CELL;
+	return RectBetween(first, last).Inset(-margin) & sim->cells.OriginRect();
 }
 
 void Renderer::Clear()
 {
+	// There is some space on the right for text that sticks out. The area begins and ends between cells.
+	auto area = RectSized(Vec2{ 0, 0 }, sim->res + Vec2{ BARSIZE, 0 });
+	if (view)
+	{
+		auto first = view->pos / CELL * CELL;
+		auto last = (view->pos + view->size + Vec2{ CELL - 1, CELL - 1 }) / CELL * CELL - Vec2{ 1, 1 };
+		area &= RectBetween(first, last);
+	}
+	video.SetArea(area);
+	if (fire_r.Size() != sim->cells)
+	{
+		WorldResized(sim->cells, { 0, 0 });
+		ClearAccumulation();
+	}
 	if(displayMode & DISPLAY_PERS)
 	{
-		std::copy_n(persistentVideo.begin(), RendererFrameSize.X * sim->yres, video.RowIterator({ 0, 0 }));
+		persistentVideo.SetArea(area);
+		std::copy_n(persistentVideo.data(), area.size.X * area.size.Y, video.data());
 	}
 	else
 	{
 		ClearVideo();
 	}
 	AdjustHdispLimit();
+}
+
+void Renderer::WorldResized(Vec2<int> cells, Vec2<int> shift)
+{
+	for (auto *fire : { &fire_r, &fire_g, &fire_b })
+	{
+		Map2D<unsigned char> moved(cells);
+		moved.CopyFrom(*fire, fire->Size().OriginRect() & RectSized(-shift, cells), shift);
+		*fire = std::move(moved);
+	}
+	persistentVideo.Shift(shift * CELL);
 }
 
 void Renderer::DrawBlob(Vec2<int> pos, RGB colour)
@@ -1714,9 +1767,6 @@ Renderer::Renderer()
 {
 	PopulateTables();
 
-	memset(fire_r, 0, sizeof(fire_r));
-	memset(fire_g, 0, sizeof(fire_g));
-	memset(fire_b, 0, sizeof(fire_b));
 
 	//Set defauly display modes
 	prepare_alpha(CELL, 1.0f);
@@ -1725,10 +1775,10 @@ Renderer::Renderer()
 
 void Renderer::ClearAccumulation()
 {
-	std::fill(&fire_r[0][0], &fire_r[0][0] + MAX_NCELL, 0);
-	std::fill(&fire_g[0][0], &fire_g[0][0] + MAX_NCELL, 0);
-	std::fill(&fire_b[0][0], &fire_b[0][0] + MAX_NCELL, 0);
-	std::fill(persistentVideo.begin(), persistentVideo.end(), 0);
+	fire_r.Fill(0);
+	fire_g.Fill(0);
+	fire_b.Fill(0);
+	std::fill_n(persistentVideo.data(), persistentVideo.Size().X * persistentVideo.Size().Y, 0);
 }
 
 void Renderer::ApplySettings(const RendererSettings &newSettings)

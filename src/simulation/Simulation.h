@@ -8,6 +8,7 @@
 #include "MenuSection.h"
 #include "AccessProperty.h"
 #include "CoordStack.h"
+#include "common/Map2D.h"
 #include "common/tpt-rand.h"
 #include "common/VisitedMap.h"
 #include "gravity/Gravity.h"
@@ -38,35 +39,52 @@ class GameSave;
 
 class Parts
 {
+	struct Deleter
+	{
+		void operator ()(Particle *ptr) const
+		{
+			std::free(ptr);
+		}
+	};
+	std::unique_ptr<Particle, Deleter> memory;
+	Particle *data = nullptr;
+	int capacity = 0;
+	int used = 0; // everything from this one on has never been written to
 	int pfree;
 
 public:
-	std::array<Particle, MAX_NPART> data;
+	// The particle maps have no space for bigger IDs.
+	static constexpr int maxLimit = 1 << (31 - PMAPBITS);
+
 	// initialized in clear_sim
-	int active;
+	int active = 0;
 	// how many particles there can be, depends on the size of the simulation
-	int limit = NPART;
+	int limit = 0;
 
 	operator const Particle *() const
 	{
-		return data.data();
+		return data;
 	}
 
 	operator Particle *()
 	{
-		return data.data();
+		return data;
 	}
 
 	Parts()
 	{
+		Reserve(NPART);
+		limit = NPART;
 		Reset();
 	}
 
-	Parts(const Parts &other) = default;
+	Parts(const Parts &other) = delete;
 
 	Parts &operator =(const Parts &other)
 	{
-		std::copy(other.data.begin(), other.data.begin() + other.active, data.begin());
+		Reserve(other.limit);
+		std::copy_n(other.data, other.active, data);
+		used = std::max(used, other.active);
 		active = other.active;
 		limit = other.limit;
 		pfree = other.pfree;
@@ -76,6 +94,7 @@ public:
 	Parts(const Parts &&other) = delete;
 	Parts &operator =(const Parts &&other) = delete;
 
+	void Reserve(int newCapacity); // invalidates pointers to particles
 	void Reset();
 	void Free(int i);
 	int Alloc();
@@ -89,8 +108,7 @@ public:
 
 struct RenderableSimulationState
 {
-	// The size of the simulation. The maps below are big enough for MAXCELLS, only the
-	// top left part of them is used if the simulation is smaller. Change with SetWorldSize.
+	// The size of the simulation and of the maps below. Change with SetWorldSize or ResizeWorld.
 	Vec2<int> cells = CELLS;
 	Vec2<int> res = RES;
 	int xcells = XCELLS;
@@ -110,8 +128,6 @@ struct RenderableSimulationState
 		return x >= 0 && y >= 0 && x < xcells && y < ycells;
 	}
 
-	GravityInput gravIn;
-	GravityOutput gravOut; // invariant: when grav is empty, this is in its default-constructed state
 	bool gravForceRecalc = true;
 	std::vector<sign> signs;
 
@@ -122,14 +138,6 @@ struct RenderableSimulationState
 	playerst player2;
 	fighterst fighters[MAX_FIGHTERS]; //Defined in Stickman.h
 
-	float vx[MAX_YCELLS][MAX_XCELLS];
-	float vy[MAX_YCELLS][MAX_XCELLS];
-	float pv[MAX_YCELLS][MAX_XCELLS];
-	float hv[MAX_YCELLS][MAX_XCELLS];
-
-	unsigned char bmap[MAX_YCELLS][MAX_XCELLS];
-	unsigned char emap[MAX_YCELLS][MAX_XCELLS];
-
 	Parts parts;
 
 	int aheat_enable = 0;
@@ -138,41 +146,81 @@ struct RenderableSimulationState
 	bool useLuaCallbacks = false;
 };
 
-struct RenderableSimulation : public RenderableSimulationState
+struct CellMaps
 {
-	int pmap[MAX_YRES][MAX_XRES];
-	int photons[MAX_YRES][MAX_XRES];
+	GravityInput gravIn{ CELLS };
+	GravityOutput gravOut{ CELLS }; // invariant: when grav is empty, this is in its default-constructed state
+
+	Map2D<float> vx{ CELLS };
+	Map2D<float> vy{ CELLS };
+	Map2D<float> pv{ CELLS };
+	Map2D<float> hv{ CELLS };
+
+	Map2D<unsigned char> bmap{ CELLS };
+	Map2D<unsigned char> emap{ CELLS };
+};
+
+struct RenderableSimulation : public RenderableSimulationState, public CellMaps
+{
+	Map2D<int> pmap{ RES };
+	Map2D<int> photons{ RES };
+
+	// The maps above are cleared and copied in every frame. Most of a big world is empty, so this is only
+	// done for tiles that have been used: outside of them, everything is zero. Whatever puts a particle
+	// into the maps has to call MarkUsed.
+	static constexpr int tileSize = 64; // in particles
+	Map2D<unsigned char> usedTiles{ TileCount(RES) };
+	bool skipTiles = true; // only makes a difference for speed
+
+	static constexpr Vec2<int> TileCount(Vec2<int> size)
+	{
+		return { (size.X + tileSize - 1) / tileSize, (size.Y + tileSize - 1) / tileSize };
+	}
+
+	void MarkUsed(int x, int y)
+	{
+		usedTiles[y / tileSize][x / tileSize] = 1;
+	}
+
+	// Calls func(first, last + 1) for all groups of tiles next to each other in a row that are marked in tiles.
+	template<class Func>
+	static void ForEachTileRun(const Map2D<unsigned char> &tiles, int row, Func func)
+	{
+		auto count = tiles.Size().X;
+		for (int first = 0; first < count; first++)
+		{
+			if (tiles[row][first])
+			{
+				auto last = first;
+				while (last < count && tiles[row][last])
+				{
+					last++;
+				}
+				func(first, last);
+				first = last;
+			}
+		}
+	}
+
+	// For loops over everything, row by row: if there is nothing in the tile that (x, y) is in, returns true
+	// and moves x to the end of the tile.
+	bool SkipUnused(int &x, int y) const
+	{
+		if (usedTiles[y / tileSize][x / tileSize])
+		{
+			return false;
+		}
+		x |= tileSize - 1;
+		return true;
+	}
 
 	RenderableSimulation() = default;
 	RenderableSimulation(const RenderableSimulation &) = delete;
+	RenderableSimulation &operator =(const RenderableSimulation &) = delete;
 
-	// Maps are as wide and high as the largest world. Clearing and copying happens in every frame, so
-	// these leave out the part that is not in use.
-	template<class Item>
-	void ClearMap(Item (&map)[MAX_YRES][MAX_XRES]) const
-	{
-		for (int y = 0; y < yres; y++)
-		{
-			std::fill_n(&map[y][0], xres, Item{});
-		}
-	}
-
-	template<class Item>
-	void CopyMap(const Item (&from)[MAX_YRES][MAX_XRES], Item (&to)[MAX_YRES][MAX_XRES]) const
-	{
-		for (int y = 0; y < yres; y++)
-		{
-			std::copy_n(&from[y][0], xres, &to[y][0]);
-		}
-	}
-
-	RenderableSimulation &operator =(const RenderableSimulation &other)
-	{
-		RenderableSimulationState::operator =(other);
-		CopyMap(other.pmap, pmap);
-		CopyMap(other.photons, photons);
-		return *this;
-	}
+	// Copies what is needed to draw visible, which is in particles, or everything if it is empty. The maps
+	// have older contents everywhere else.
+	void CopyFrom(const RenderableSimulation &other, std::optional<Rect<int>> visible);
 };
 
 class Simulation : public RenderableSimulation
@@ -201,16 +249,16 @@ public:
 
 	int CGOL = 0;
 	int GSPEED = 1;
-	unsigned int gol[MAX_YRES][MAX_XRES][5];
+	Map2D<std::array<unsigned int, 5>> gol; // all zero except in SimulateGoL, empty until it is needed
 
-	float fvx[MAX_YCELLS][MAX_XCELLS];
-	float fvy[MAX_YCELLS][MAX_XCELLS];
-	int Element_LOLZ_lolz[MAX_XRES/9][MAX_YRES/9];
-	int Element_LOVE_love[MAX_XRES/9][MAX_YRES/9];
-	int Element_PSTN_tempParts[std::max(MAX_XRES, MAX_YRES)];
+	Map2D<float> fvx{ CELLS };
+	Map2D<float> fvy{ CELLS };
+	Map2D<int> Element_LOLZ_lolz{ { YRES/9, XRES/9 } }; // x and y are the other way round
+	Map2D<int> Element_LOVE_love{ { YRES/9, XRES/9 } };
+	std::vector<int> Element_PSTN_tempParts;
 	int Element_PPIP_ppip_changed;
 
-	unsigned int pmap_count[MAX_YRES][MAX_XRES];
+	Map2D<unsigned int> pmap_count{ RES };
 
 	int gravityMode = GRAV_VERTICAL;
 	float customGravityX = 0;
@@ -331,10 +379,11 @@ public:
 	static GetNormalResult get_normal_interp(Sim &sim, int pt, float x0, float y0, float dx, float dy);
 	void clear_sim();
 
-	// Also clears the simulation. Must be between CELLS and MAXCELLS.
+	// Also clears the simulation. Must be at least CELLS, throws std::bad_alloc.
 	void SetWorldSize(Vec2<int> newCells);
 
 	// Moves everything by shift, in cells. What doesn't fit in the new size is lost, the rest is unchanged.
+	// If there is not enough memory, throws std::bad_alloc and changes nothing.
 	void ResizeWorld(Vec2<int> newCells, Vec2<int> shift);
 
 	// The smallest rectangle, in cells, with all particles, walls, and signs.
@@ -349,6 +398,10 @@ public:
 	static std::unique_ptr<Simulation> Factory();
 
 private:
+	template<class Func>
+	void ForEachCellMap(Func func); // calls func(map, value for empty space)
+	void ClearParticleMaps();
+	void ResizeMaps(Vec2<int> newCells, Vec2<int> shift);
 	CoordStack& getCoordStackSingleton();
 
 	void ResetNewtonianGravity(GravityInput newGravIn, GravityOutput newGravOut);
