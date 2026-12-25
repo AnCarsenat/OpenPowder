@@ -39,6 +39,10 @@ static int allocate(lua_State *L)
 	auto index = *lsi->gameModel->GetToolIndex(lsi->gameModel->GetToolFromIdentifier(identifier));
 	lsi->customTools.resize(std::max(int(lsi->customTools.size()), index + 1));
 	lsi->customTools[index].valid = true;
+	if (auto *mod = lsi->CurrentMod(L))
+	{
+		mod->tools.insert(index);
+	}
 	lua_pushinteger(L, index);
 	return 1;
 }
@@ -49,7 +53,7 @@ static bool IsCustom(int index)
 	return index >= 0 && index < int(lsi->customTools.size()) && lsi->customTools[index].valid;
 }
 
-static int ffree(lua_State *L)
+int LuaTools::Free(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	lsi->AssertMutableToolsEvent();
@@ -394,7 +398,7 @@ void LuaTools::Open(lua_State *L)
 		LFUNC(exists),
 		LFUNC(isCustom),
 #undef LFUNC
-		{ "free", ffree },
+		{ "free", LuaTools::Free },
 		{ nullptr, nullptr }
 	};
 	lua_newtable(L);

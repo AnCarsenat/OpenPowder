@@ -1,0 +1,45 @@
+# Mods
+
+A mod is a Lua script in the folder `mods`, which is in the data folder of the game. It is either one file,
+`mods/example.lua`, or a folder with a file `mods/example/main.lua` and whatever else the mod needs next to it. Mods are
+listed under Settings, Mods, where they are switched on and off and reloaded. New ones are off.
+
+Everything that scripts can do in the official game works in mods too. A comment at the beginning describes the mod in
+the list:
+
+```lua
+-- Name: Example
+-- Version: 1.0
+-- Description: Adds an element
+local name, folder = ... -- "example", "mods/example"
+
+local element = elem.allocate("EXAMPLE", "THING")
+elem.element(element, elem.element(elem.DEFAULT_PT_DMND))
+elem.property(element, "Name", "THNG")
+```
+
+Global variables belong to the mod and are gone when it is reloaded. Use `_G.name` for those that other scripts should
+see. `require("util")` runs `util.lua` from the folder of the mod.
+
+## Reloading
+
+After changing a mod, press Reload in the list, or run `mods.reload("example")` in the console. Event handlers, elements,
+tools, buttons in the main window and changes to elements of the game are taken away first. Elements keep their number, so
+their particles stay. Not taken away are windows that are open, custom kinds of LIFE, and changes made with `sim.canMove`.
+
+| Function | What it does |
+|---|---|
+| `mods.list()` | A table for each mod with `name`, `title`, `version`, `description`, `enabled`, `loaded` and `error` |
+| `mods.start(name)`, `mods.reload(name)` | Loads the mod in the next frame. If there is something that the user has to accept first, returns `false` and a list of that |
+| `mods.stop(name)` | Switches the mod off in the next frame |
+| `mods.onUnload(function)` | Calls the function before the mod is taken away |
+| `mods.check(text)` | A list of the dangerous calls in a script |
+
+## Dangerous calls
+
+Scripts can run programs, change files and use the internet. Before a mod is switched on, the game looks for calls that do
+this and asks. It asks again when a changed mod has new ones.
+
+This is a warning and not a protection. It reads the text of the script, so it finds neither calls that are hidden on
+purpose nor what a script downloads later. It only looks at the folder `mods`, not at `autorun.lua` or at scripts of the
+Script Manager.

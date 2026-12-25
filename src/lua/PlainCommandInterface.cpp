@@ -45,3 +45,21 @@ void CommandInterface::SetToolIndex(ByteString identifier, std::optional<int> in
 void CommandInterface::RemoveComponents()
 {
 }
+
+std::vector<ModInfo> CommandInterface::GetMods()
+{
+	return {};
+}
+
+std::vector<ModRisk> CommandInterface::StartMod(ByteString name, bool acceptRisks)
+{
+	return {};
+}
+
+void CommandInterface::StopMod(ByteString name)
+{
+}
+
+void CommandInterface::NoteError(const String &message)
+{
+}

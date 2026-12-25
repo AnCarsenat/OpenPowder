@@ -336,6 +336,7 @@ static int allocate(lua_State *L)
 
 	int newID = -1;
 	{
+		auto former = lsi->formerElementIDs.find(identifier);
 		auto &sd = SimulationData::CRef();
 		auto &elements = sd.elements;
 		for(int i = 0; i < PT_NUM; i++)
@@ -352,6 +353,10 @@ static int allocate(lua_State *L)
 				newID = i;
 				break;
 			}
+		}
+		if (former != lsi->formerElementIDs.end() && !elements[former->second].Enabled)
+		{
+			newID = former->second;
 		}
 		// If not enough space, then we start with the new maimum ID
 		if (newID == -1)
@@ -389,6 +394,11 @@ static int allocate(lua_State *L)
 			lsi->customCanMove[elem][newID] = 0;
 			lsi->customCanMove[newID][elem] = 0;
 		}
+		lsi->formerElementIDs[identifier] = newID;
+		if (auto *mod = lsi->CurrentMod(L))
+		{
+			mod->elements.insert(newID);
+		}
 		lsi->gameModel->AllocElementTool(newID);
 		lsi->gameModel->BuildMenus();
 		lsi->InitCustomCanMove();
@@ -412,6 +422,7 @@ static int element(lua_State *L)
 	if (lua_gettop(L) > 1)
 	{
 		lsi->AssertMutableToolsEvent();
+		lsi->NoteElementChange(L, id);
 		{
 			auto &sd = SimulationData::Ref();
 			std::unique_lock lk(sd.elementGraphicsMx);
@@ -563,6 +574,7 @@ static int property(lua_State *L)
 	if (lua_gettop(L) > 2)
 	{
 		lsi->AssertMutableToolsEvent();
+		lsi->NoteElementChange(L, id);
 		auto &sd = SimulationData::Ref();
 		std::unique_lock lk(sd.elementGraphicsMx);
 		auto &elements = sd.elements;
@@ -713,7 +725,7 @@ static int property(lua_State *L)
 	return luaL_error(L, "Invalid element property");
 }
 
-static int ffree(lua_State *L)
+int LuaElements::Free(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	lsi->AssertMutableToolsEvent();
@@ -759,7 +771,7 @@ static int exists(lua_State *L)
 	return 1;
 }
 
-static int loadDefault(lua_State *L)
+int LuaElements::LoadDefault(lua_State *L)
 {
 	auto *lsi = GetLSI();
 	lsi->AssertMutableToolsEvent();
@@ -847,10 +859,10 @@ void LuaElements::Open(lua_State *L)
 		LFUNC(element),
 		LFUNC(property),
 		LFUNC(exists),
-		LFUNC(loadDefault),
 		LFUNC(getByName),
 #undef LFUNC
-		{ "free", ffree },
+		{ "free", LuaElements::Free },
+		{ "loadDefault", LuaElements::LoadDefault },
 		{ nullptr, nullptr }
 	};
 	lua_newtable(L);

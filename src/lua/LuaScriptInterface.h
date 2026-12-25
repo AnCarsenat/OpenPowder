@@ -9,6 +9,7 @@
 #include "simulation/ElementDefs.h"
 #include <cstdint>
 #include <map>
+#include <set>
 #include <memory>
 #include <list>
 #include <deque>
@@ -142,16 +143,52 @@ public:
 	int monopartAccessPartID = -1;
 
 private:
-	std::vector<std::list<LuaSmartRef>> gameControllerEventHandlers; // must come after luaState
-	std::deque<std::list<LuaSmartRef>::iterator *> currentEventHandlerIts;
+	struct EventHandler : public LuaSmartRef
+	{
+		ByteString owner; // name of the mod
+	};
+	using EventHandlers = std::list<EventHandler>;
+	std::vector<EventHandlers> gameControllerEventHandlers; // must come after luaState
+	std::deque<EventHandlers::iterator *> currentEventHandlerIts;
+	void EraseEventHandler(EventHandlers &list, EventHandlers::iterator it);
 
 public:
+	struct Mod
+	{
+		ByteString name;
+		bool loaded = false;
+		String error;
+		// What it added to the game, other than event handlers and components.
+		std::set<int> elements;
+		std::set<int> tools;
+		std::set<int> changedElements;
+		std::vector<LuaSmartRef> onUnload;
+	};
+
+private:
+	std::map<ByteString, Mod> mods; // must come after luaState
+	ByteString loadingMod;
+
+	void InitMods();
+	void LoadMod(const ByteString &name);
+	void UnloadMod(const ByteString &name);
+	void CallForMod(lua_CFunction function, int argument);
+	void RunModRequests();
+
+public:
+	std::vector<std::pair<ByteString, bool>> modRequests;
+	std::map<ByteString, int> formerElementIDs; // so that elements keep theirs when a mod is reloaded
+	Mod *CurrentMod(lua_State *L); // the one that is calling into the game, if any
+	void NoteElementChange(lua_State *L, int id);
+
 	void AddEventHandler(int eventType, int stackIndex);
 	void RemoveEventHandler(int eventType, int stackIndex);
 	std::unique_ptr<http::Request> scriptManagerDownload;
 	int luaHookTimeout;
 
 	std::map<LuaComponent *, LuaSmartRef> grabbedComponents; // must come after luaState
+	std::map<LuaComponent *, ByteString> componentOwners;
+	void RemoveComponent(LuaComponent *component);
 
 	// Buttons that scripts draw themselves in the column on the right, since the last tick.
 	std::vector<Rect<int>> drawnColumnButtons;
@@ -246,6 +283,11 @@ bool tpt_lua_equalsLiteral(lua_State *L, int index, const char (&lit)[N])
 
 int tpt_lua_pcall(lua_State *L, int numArgs, int numResults, int errorFunc, EventTraits eventTraits);
 
+namespace LuaMods
+{
+	void Open(lua_State *L);
+}
+
 namespace LuaHttp
 {
 	void Open(lua_State *L);
@@ -260,6 +302,8 @@ namespace LuaBz2
 namespace LuaElements
 {
 	void Open(lua_State *L);
+	int Free(lua_State *L);
+	int LoadDefault(lua_State *L);
 }
 
 namespace LuaEvent
@@ -316,6 +360,7 @@ namespace LuaSocket
 namespace LuaTools
 {
 	void Open(lua_State *L);
+	int Free(lua_State *L);
 	void SetToolIndex(lua_State *L, ByteString identifier, std::optional<int> index);
 }
 

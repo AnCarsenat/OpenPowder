@@ -1,0 +1,55 @@
+mod alpha starts alpha mods/alpha 1 nil
+mod start element true tool true weight 12 particles 2 ticks true global nil
+mod    alpha Alpha mod 1.0 on loaded nil
+mod    broken broken  on not mods/broken.lua:2: on purpose
+mod    late late  on loaded mods/late.lua:4: later
+mod    off off  off not nil
+mod    risky Risky  off not nil
+mod broken handler stays false
+mod reload true
+mod alpha unloads
+mod alpha starts alpha mods/alpha 2 nil
+mod reloaded element true tool true weight 12 particles 2 ticks true global nil
+mod    alpha Alpha mod 1.0 on loaded nil
+mod    broken broken  on not mods/broken.lua:2: on purpose
+mod    late late  on loaded mods/late.lua:4: later
+mod    off off  off not nil
+mod    risky Risky  off not nil
+mod stop true
+mod alpha unloads
+mod stopped element false tool false weight 85 particles 1 ticks false global nil
+mod    alpha Alpha mod 1.0 off not nil
+mod    broken broken  on not mods/broken.lua:2: on purpose
+mod    late late  on loaded mods/late.lua:4: later
+mod    off off  off not nil
+mod    risky Risky  off not nil
+mod start true
+mod alpha starts alpha mods/alpha 2 nil
+mod again element true tool true weight 12 particles 1 ticks true global nil
+mod    alpha Alpha mod 1.0 on loaded nil
+mod    broken broken  on not mods/broken.lua:2: on purpose
+mod    late late  on loaded mods/late.lua:4: later
+mod    off off  off not nil
+mod    risky Risky  off not nil
+mod reload with something new false os.remove: can delete or move your files 1
+mod risky false os.execute: can run other programs 1
+mod missing false There is no mod called missing
+mod onUnload false only mods can be unloaded
+mod end element true tool true weight 12 particles 1 ticks true global nil
+mod    alpha Alpha mod 1.0 on loaded nil
+mod    broken broken  on not mods/broken.lua:2: on purpose
+mod    late late  on loaded mods/late.lua:4: later
+mod    off off  off not nil
+mod    risky Risky  off not nil
+mod check print(os.time(), math.floor(1), x.os.execute) gives 0 .
+mod check os.execute('x') os.execute('y') gives 1 os.execute: can run other programs.
+mod check -- os.execute() local s = 'io.popen' --[[ io.open() ]] local t = [==[ dofile() ]==] gives 0 .
+mod check local o = os o.execute() gives 1 os: can run other programs.
+mod check _G['os'].execute() _G.os.execute() _G.mine = 1 gives 2 _G: can hide what it calls from this check, os.execute: can run other programs.
+mod check local ffi = require('ffi') local x = require 'ffi' local y = require(z) require 'util' gives 2 require ffi: can run any program code, require: runs code that this check cannot see.
+mod check loadstring(http.get('x'):finish())() gives 2 loadstring: runs code that this check cannot see, http.get: can send and receive data over the internet.
+mod check local os = 1 return ''..os.execute gives 1 os.execute: can run other programs.
+mod check fs.list('.') fs.removeFile('x') io.open('x') sim.partCreate(1,2,3,4) sim.deleteStamp('x') gives 3 fs.removeFile: can delete or move your files, io.open: can read and change your files, sim.deleteStamp: can delete your stamps.
+mod check LJ binary gives 1 compiled code: cannot be checked at all.
+mod check 'unfinished \ gives 0 .
+mod check [==[ unfinished gives 0 .
