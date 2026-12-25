@@ -13,8 +13,18 @@
 #include "simulation/orbitalparts.h"
 #include "simulation/elements/SOAP.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <numbers>
+
+static bool IsZero(const GravityPlane<float> &plane)
+{
+	auto size = plane.Size();
+	return std::all_of(plane.data(), plane.data() + size_t(size.X) * size_t(size.Y), [](float value) {
+		return value == 0.0f;
+	});
+}
 
 void Renderer::RenderBackground()
 {
@@ -40,7 +50,7 @@ void Renderer::RenderSimulation()
 	draw_grav_zones();
 	DrawSigns();
 
-	if (displayMode & DISPLAY_WARP)
+	if ((displayMode & DISPLAY_WARP) && !(IsZero(sim->gravOut.forceX) && IsZero(sim->gravOut.forceY)))
 	{
 		warpVideo = video;
 		ClearVideo();
@@ -61,8 +71,7 @@ void Renderer::ApproximateAccumulation()
 void Renderer::render_gravlensing(const RendererFrame &source)
 {
 	auto area = sim->res.OriginRect() & source.Area();
-	for (auto p : area)
-	{
+	auto drawPixel = [this, &source, area](Vec2<int> p) {
 		auto cp = p / CELL;
 		auto rp = Vec2{ int(p.X - sim->gravOut.forceX[cp] * 0.75f  + 0.5f), int(p.Y - sim->gravOut.forceY[cp] * 0.75f  + 0.5f) };
 		auto gp = Vec2{ int(p.X - sim->gravOut.forceX[cp] * 0.875f + 0.5f), int(p.Y - sim->gravOut.forceY[cp] * 0.875f + 0.5f) };
@@ -77,6 +86,25 @@ void Renderer::render_gravlensing(const RendererFrame &source)
 				std::min(0xFF, RGB::Unpack(source[gp]).Green + v.Green),
 				std::min(0xFF, RGB::Unpack(source[bp]).Blue  + v.Blue )
 			).Pack();
+		}
+	};
+	auto end = area.pos + area.size;
+	for (auto y = area.pos.Y; y < end.Y; y++)
+	{
+		for (auto x = area.pos.X; x < end.X; )
+		{
+			auto cell = Vec2{ x, y } / CELL;
+			auto cellEnd = std::min((cell.X + 1) * CELL, end.X);
+			if (sim->gravOut.forceX[cell] == 0.0f && sim->gravOut.forceY[cell] == 0.0f)
+			{
+				// Nothing is moved here.
+				std::copy_n(source.RowIterator({ x, y }), cellEnd - x, video.RowIterator({ x, y }));
+				x = cellEnd;
+			}
+			for (; x < cellEnd; x++)
+			{
+				drawPixel({ x, y });
+			}
 		}
 	}
 }
@@ -754,7 +782,26 @@ void Renderer::render_parts()
 				{
 					AddPixel({ nx, ny }, RGBA(colr, colg, colb, cola));
 				}
-				if(pixel_mode & PMODE_BLOB)
+				if ((pixel_mode & PMODE_BLOB) && GetClipRect().Inset(1).Contains({ nx, ny }))
+				{
+					auto colour = RGB(colr, colg, colb);
+					PixelBlend side(colour.WithAlpha(223));
+					PixelBlend corner(colour.WithAlpha(112));
+					auto stride = video.Size().X;
+					auto *centre = &video[{ nx, ny }];
+					auto *above = centre - stride;
+					auto *below = centre + stride;
+					above[-1] = corner(above[-1]);
+					above[ 0] = side(above[0]);
+					above[ 1] = corner(above[1]);
+					centre[-1] = side(centre[-1]);
+					centre[ 0] = colour.Pack();
+					centre[ 1] = side(centre[1]);
+					below[-1] = corner(below[-1]);
+					below[ 0] = side(below[0]);
+					below[ 1] = corner(below[1]);
+				}
+				else if (pixel_mode & PMODE_BLOB)
 				{
 					DrawPixel({ nx, ny }, RGB(colr, colg, colb));
 
@@ -1405,6 +1452,47 @@ void Renderer::render_fire()
 		return;
 	int i,j,x,y,r,g,b,a;
 	auto area = VisibleCells(50);
+	// One number for each component of each pixel that a cell shines on, for the fast way below.
+	constexpr auto side = CELL * 3;
+	std::array<std::array<uint16_t, side * 4>, side> alphas;
+	auto fast = true;
+	for (y = 0; y < side; y++)
+		for (x = 0; x < side; x++)
+		{
+			auto alpha = fire_alpha[y][x];
+			fast = fast && alpha <= 0xFF; // products have to fit in 16 bits
+			if (findingElement)
+				alpha /= 2;
+			for (i = 0; i < 4; i++)
+				alphas[y][x * 4 + i] = i < 3 ? alpha : 0;
+		}
+	auto clip = GetClipRect();
+	auto inside = RectSized(clip.pos + Vec2{ CELL, CELL }, clip.size - Vec2{ side, side } + Vec2{ 1, 1 });
+	auto addCell = [&alphas, this](Vec2<int> pos, RGB colour) {
+		std::array<uint16_t, side * 4> colours;
+		for (int k = 0; k < side * 4; k += 4)
+		{
+			colours[k    ] = colour.Blue;
+			colours[k + 1] = colour.Green;
+			colours[k + 2] = colour.Red;
+			colours[k + 3] = 0;
+		}
+		for (int row = 0; row < side; row++)
+		{
+			auto *to = &video[pos + Vec2{ -CELL, row - CELL }];
+			auto &alpha = alphas[row];
+			std::array<uint8_t, side * 4> bytes;
+			std::memcpy(bytes.data(), to, sizeof(bytes));
+			// The number of steps is known when this is compiled, so that compilers use vector instructions.
+			for (int k = 0; k < side * 4; k++)
+			{
+				uint16_t product = alpha[k] * colours[k];
+				uint16_t sum = bytes[k] + (uint16_t(product + 1 + (product >> 8)) >> 8);
+				bytes[k] = sum > 0xFF ? 0xFF : sum;
+			}
+			std::memcpy(to, bytes.data(), sizeof(bytes));
+		}
+	};
 	auto isEmpty = [this](int row) {
 		return row < 0 || row >= sim->ycells || (fire_r.IsRowZero(row) && fire_g.IsRowZero(row) && fire_b.IsRowZero(row));
 	};
@@ -1420,7 +1508,9 @@ void Renderer::render_fire()
 			r = fire_r[j][i];
 			g = fire_g[j][i];
 			b = fire_b[j][i];
-			if (r || g || b)
+			if ((r || g || b) && fast && inside.Contains({ i*CELL, j*CELL }))
+				addCell({ i*CELL, j*CELL }, RGB(r, g, b));
+			else if (r || g || b)
 				for (y=-CELL; y<2*CELL; y++)
 					for (x=-CELL; x<2*CELL; x++)
 					{
