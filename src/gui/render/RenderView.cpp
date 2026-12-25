@@ -193,6 +193,7 @@ void RenderView::OnDraw()
 	g->DrawFilledRect(WINDOW.OriginRect(), 0x000000_rgb);
 	auto *view = GameController::Ref().GetView();
 	view->PauseRendererThread();
+	view->PrepareRenderer();
 	ren->ApplySettings(*rendererSettings);
 	view->RenderSimulation(*sim, true);
 	view->AfterSimDraw(*sim);

@@ -54,7 +54,7 @@ void DecorationTool::DrawRect(Simulation * sim, Brush const &brush, ui::Point po
 void DecorationTool::DrawFill(Simulation * sim, Brush const &brush, ui::Point position)
 {
 	auto &rendererFrame = gameView->GetRendererFrame();
-	if (!rendererFrame.Size().OriginRect().Contains(position))
+	if (!rendererFrame.Area().Contains(position))
 	{
 		return;
 	}

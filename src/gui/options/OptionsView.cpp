@@ -317,7 +317,19 @@ OptionsView::OptionsView() : ui::Window(ui::Point(-1, -1), ui::Point(320, 340))
 		c->SetWorldSizeMode(worldSize->GetOption().second);
 	});
 	currentY -= 4;
-	addLabel(0, String::Build("Automatic grows from ", XRES, " by ", YRES, " to at most ", MAX_XRES, " by ", MAX_YRES, " when you zoom out and build outside. Only the standard size can be uploaded."));
+	addLabel(0, String::Build("Automatic grows from ", XRES, " by ", YRES, " when you build outside of it, large starts at ", LARGE_CELLS.X * CELL, " by ", LARGE_CELLS.Y * CELL, ". Only the standard size can be uploaded."));
+	currentY += 6;
+	worldMemory = addDropDown("World memory", {
+		{ "512 MB", 512 },
+		{ "1 GB", 1024 },
+		{ "2 GB", 2048 },
+		{ "4 GB", 4096 },
+		{ "8 GB", 8192 },
+	}, [this] {
+		c->SetWorldMemoryLimit(worldMemory->GetOption().second);
+	});
+	currentY -= 4;
+	addLabel(0, "The world stops growing when it needs more than this.");
 	currentY += 6;
 	edgeMode = addDropDown("Edge mode", {
 		{ "Void", EDGE_VOID },
@@ -814,6 +826,7 @@ void OptionsView::NotifySettingsChanged(OptionsModel * sender)
 	customGravityY = sender->GetCustomGravityY();
 	decoSpace->SetOption(sender->GetDecoSpace());
 	worldSize->SetOption(sender->GetWorldSizeMode());
+	worldMemory->SetOption(sender->GetWorldMemoryLimit());
 	edgeMode->SetOption(sender->GetEdgeMode());
 	if (scale)
 	{

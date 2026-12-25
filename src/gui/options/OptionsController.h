@@ -31,6 +31,7 @@ public:
 	void SetVorticityCoeff(float vorticityCoeff);
 	void SetConvectionMode(int convMode);
 	void SetWorldSizeMode(int mode);
+	void SetWorldMemoryLimit(int limit);
 	void SetEdgeMode(int edgeMode);
 	void SetTemperatureScale(TempScale temperatureScale);
 	void SetThreadedRendering(bool newThreadedRendering);

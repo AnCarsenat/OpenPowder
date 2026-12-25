@@ -10,43 +10,89 @@
 #include <thread>
 #include <mutex>
 #include <condition_variable>
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <new>
 
 // DFT is cyclic in nature; gravity would wrap around sort of like in loop mode without the 2x here;
 // in fact it still does, it's just not as visible. the arrays are 2x as big along all dimensions as normal cell maps
 struct GravitySize
 {
 	Vec2<int> cells;
-	Vec2<int> blocks = cells * 2;
+	Vec2<int> blocks = cells == CELLS ? cells * 2 : Vec2{ FastSize(cells.X * 2), FastSize(cells.Y * 2) };
+	Vec2<int> massOffset = blocks - cells;
 
 	// https://www.fftw.org/fftw3_doc/Multi_002dDimensional-DFTs-of-Real-Data.html#Multi_002dDimensional-DFTs-of-Real-Data
 	int transSize = (blocks.X / 2 + 1) * blocks.Y;
 
-	// cells.X * cells.Y * 4 is size of data array, scaling needed because FFTW calculates an unnormalized DFT
-	float scaleFactor = -float(M_GRAV) / (cells.X * cells.Y * 4);
+	// blocks.X * blocks.Y is size of data array, scaling needed because FFTW calculates an unnormalized DFT
+	float scaleFactor = -float(M_GRAV) / (blocks.X * blocks.Y);
+
+	// The next size that only has small factors, others can take several times as long.
+	static int FastSize(int size)
+	{
+		for (size += size % 2; ; size += 2)
+		{
+			auto rest = size;
+			for (auto factor : { 2, 3, 5, 7 })
+			{
+				while (rest % factor == 0)
+				{
+					rest /= factor;
+				}
+			}
+			if (rest == 1)
+			{
+				return size;
+			}
+		}
+	}
 };
 
 static_assert(sizeof(std::complex<float>) == sizeof(fftwf_complex));
 struct FftwArrayDeleter        { void operator ()(float               ptr[]) const { fftwf_free(ptr);         } };
 struct FftwComplexArrayDeleter { void operator ()(std::complex<float> ptr[]) const { fftwf_free(ptr);         } };
-struct FftwPlanDeleter         { void operator ()(fftwf_plan          ptr  ) const { fftwf_destroy_plan(ptr); } };
+
+// Making and destroying plans is the only thing in FFTW that can't be done by several threads at once.
+static std::mutex planMx;
+struct FftwPlanDeleter
+{
+	void operator ()(fftwf_plan ptr) const
+	{
+		std::lock_guard lk(planMx);
+		fftwf_destroy_plan(ptr);
+	}
+};
 using  FftwArrayPtr        = std::unique_ptr<float                              [], FftwArrayDeleter       >;
 using  FftwComplexArrayPtr = std::unique_ptr<std::complex<float>                [], FftwComplexArrayDeleter>;
 using  FftwPlanPtr         = std::unique_ptr<std::remove_pointer<fftwf_plan>::type, FftwPlanDeleter        >;
 FftwArrayPtr FftwArray(size_t size)
 {
-	return FftwArrayPtr(reinterpret_cast<float *>(fftwf_malloc(size * sizeof(float))));
+	auto *ptr = reinterpret_cast<float *>(fftwf_malloc(size * sizeof(float)));
+	if (!ptr)
+	{
+		throw std::bad_alloc();
+	}
+	return FftwArrayPtr(ptr);
 }
 FftwComplexArrayPtr FftwComplexArray(size_t size)
 {
-	return FftwComplexArrayPtr(reinterpret_cast<std::complex<float> *>(fftwf_malloc(size * sizeof(std::complex<float>))));
+	auto *ptr = reinterpret_cast<std::complex<float> *>(fftwf_malloc(size * sizeof(std::complex<float>)));
+	if (!ptr)
+	{
+		throw std::bad_alloc();
+	}
+	return FftwComplexArrayPtr(ptr);
 }
 
-struct GravityImpl : public Gravity, public GravitySize
+struct GravityWorker : public GravitySize
 {
 	FftwArrayPtr                            massBig , forceXBig , forceYBig ;
 	FftwComplexArrayPtr kernelXT, kernelYT, massBigT, forceXBigT, forceYBigT;
 	FftwPlanPtr massForward, forceXInverse, forceYInverse;
-	bool initDone = false;
+	bool planMeasure;
+	std::atomic<bool> abandoned = false; // nobody needs this any more, only matters during Init
 
 	std::thread thr;
 	bool working = false;
@@ -57,11 +103,14 @@ struct GravityImpl : public Gravity, public GravitySize
 	GravityInput gravIn;
 	GravityOutput gravOut;
 	bool copyGravOut = false;
+	bool exchanged = false;
 
-	GravityImpl(Vec2<int> newCells) : GravitySize{ newCells }
+	GravityWorker(Vec2<int> newCells) : GravitySize{ newCells }, gravIn(newCells), gravOut(newCells)
 	{
+		// Planning carefully takes much longer for big worlds, whose size may soon change again.
+		planMeasure = cells == CELLS && GlobalPrefs::Ref().Get("FftwPlanMeasure", FFTW_PLAN_MEASURE);
 	}
-	~GravityImpl();
+	~GravityWorker();
 
 	void Init();
 	void Work();
@@ -70,16 +119,16 @@ struct GravityImpl : public Gravity, public GravitySize
 	void Dispatch();
 };
 
-GravityImpl::~GravityImpl()
+GravityWorker::~GravityWorker()
 {
-	if (initDone)
+	if (thr.joinable())
 	{
 		Wait();
 		Stop();
 	}
 }
 
-void GravityImpl::Dispatch()
+void GravityWorker::Dispatch()
 {
 	{
 		std::unique_lock lk(stateMx);
@@ -88,7 +137,7 @@ void GravityImpl::Dispatch()
 	stateCv.notify_one();
 }
 
-void GravityImpl::Stop()
+void GravityWorker::Stop()
 {
 	{
 		std::unique_lock lk(stateMx);
@@ -98,7 +147,7 @@ void GravityImpl::Stop()
 	thr.join();
 }
 
-void GravityImpl::Wait()
+void GravityWorker::Wait()
 {
 	std::unique_lock lk(stateMx);
 	stateCv.wait(lk, [this]() {
@@ -106,7 +155,7 @@ void GravityImpl::Wait()
 	});
 }
 
-void GravityImpl::Work()
+void GravityWorker::Work()
 {
 	{
 		auto massBigP = MakePlane(blocks, massBig.get());
@@ -114,7 +163,7 @@ void GravityImpl::Work()
 		{
 			// used to be a membwand but we'd need a new buffer for this,
 			// not worth it just to make this unalinged copy faster
-			massBigP[p + cells] = gravIn.mask[p] ? gravIn.mass[p] : 0.f;
+			massBigP[p + massOffset] = gravIn.mask[p] ? gravIn.mass[p] : 0.f;
 		}
 	}
 	fftwf_execute(massForward.get());
@@ -140,10 +189,9 @@ void GravityImpl::Work()
 	}
 }
 
-void GravityImpl::Init()
+void GravityWorker::Init()
 {
 	//select best algorithm, could use FFTW_PATIENT or FFTW_EXHAUSTIVE but that increases the time taken to plan, and I don't see much increase in execution speed
-	auto planMeasure = GlobalPrefs::Ref().Get("FftwPlanMeasure", FFTW_PLAN_MEASURE);
 	auto fftwPlanFlags = planMeasure ? FFTW_MEASURE : FFTW_ESTIMATE;
 
 	//use fftw malloc function to ensure arrays are aligned, to get better performance
@@ -156,14 +204,22 @@ void GravityImpl::Init()
 	forceXBigT = FftwComplexArray(transSize);
 	forceYBigT = FftwComplexArray(transSize);
 
-	massForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, massBig.get(), reinterpret_cast<fftwf_complex *>(massBigT.get()), fftwPlanFlags));
-	forceXInverse = FftwPlanPtr(fftwf_plan_dft_c2r_2d(blocks.Y, blocks.X, reinterpret_cast<fftwf_complex *>(forceXBigT.get()), forceXBig.get(), fftwPlanFlags));
-	forceYInverse = FftwPlanPtr(fftwf_plan_dft_c2r_2d(blocks.Y, blocks.X, reinterpret_cast<fftwf_complex *>(forceYBigT.get()), forceYBig.get(), fftwPlanFlags));
-
 	auto kernelXRaw = FftwArray(blocks.X * blocks.Y);
 	auto kernelYRaw = FftwArray(blocks.X * blocks.Y);
-	auto kernelXForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, kernelXRaw.get(), reinterpret_cast<fftwf_complex *>(kernelXT.get()), fftwPlanFlags));
-	auto kernelYForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, kernelYRaw.get(), reinterpret_cast<fftwf_complex *>(kernelYT.get()), fftwPlanFlags));
+	FftwPlanPtr kernelXForward, kernelYForward;
+	{
+		std::lock_guard lk(planMx);
+		if (abandoned)
+		{
+			return;
+		}
+		massForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, massBig.get(), reinterpret_cast<fftwf_complex *>(massBigT.get()), fftwPlanFlags));
+		forceXInverse = FftwPlanPtr(fftwf_plan_dft_c2r_2d(blocks.Y, blocks.X, reinterpret_cast<fftwf_complex *>(forceXBigT.get()), forceXBig.get(), fftwPlanFlags));
+		forceYInverse = FftwPlanPtr(fftwf_plan_dft_c2r_2d(blocks.Y, blocks.X, reinterpret_cast<fftwf_complex *>(forceYBigT.get()), forceYBig.get(), fftwPlanFlags));
+
+		kernelXForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, kernelXRaw.get(), reinterpret_cast<fftwf_complex *>(kernelXT.get()), fftwPlanFlags));
+		kernelYForward = FftwPlanPtr(fftwf_plan_dft_r2c_2d(blocks.Y, blocks.X, kernelYRaw.get(), reinterpret_cast<fftwf_complex *>(kernelYT.get()), fftwPlanFlags));
+	}
 	auto kernelX = MakePlane(blocks, kernelXRaw.get());
 	auto kernelY = MakePlane(blocks, kernelYRaw.get());
 	//calculate velocity map caused by a point mass
@@ -190,6 +246,11 @@ void GravityImpl::Init()
 	//clear padded gravmap
 	std::fill(massBig.get(), massBig.get() + blocks.X * blocks.Y, 0.f);
 
+	if (abandoned)
+	{
+		return;
+	}
+
 	thr = std::thread([this]() {
 		while (true)
 		{
@@ -213,43 +274,95 @@ void GravityImpl::Init()
 	});
 }
 
-void Gravity::Exchange(GravityOutput &gravOut, GravityInput &gravIn, bool forceRecalc)
+struct GravityImpl : public Gravity
 {
-	auto *fftGravity = static_cast<GravityImpl *>(this);
+	// Shared with the thread that prepares it, which may still be at it when this is destroyed.
+	std::shared_ptr<GravityWorker> worker;
+	std::shared_future<bool> ready; // false if there was not enough memory
 
-	// lazy init
-	if (!fftGravity->initDone)
+	~GravityImpl()
 	{
-		// this takes a noticeable amount of time
-		// TODO: hide the wait somehow
-		fftGravity->Init();
-		fftGravity->initDone = true;
+		if (worker)
+		{
+			worker->abandoned = true;
+		}
 	}
 
-	fftGravity->Wait();
+	void Prepare(bool wait)
+	{
+		auto init = [](GravityWorker &worker) {
+			try
+			{
+				worker.Init();
+				return true;
+			}
+			catch (const std::bad_alloc &)
+			{
+				return false;
+			}
+		};
+		std::promise<bool> promise;
+		ready = promise.get_future().share();
+		if (wait)
+		{
+			promise.set_value(init(*worker));
+			return;
+		}
+		std::thread([init, worker = worker, promise = std::move(promise)]() mutable {
+			promise.set_value(init(*worker));
+		}).detach();
+	}
+};
+
+void Gravity::Exchange(GravityOutput &gravOut, GravityInput &gravIn, bool forceRecalc, bool wait)
+{
+	auto *impl = static_cast<GravityImpl *>(this);
+	auto *worker = impl->worker.get();
+
+	// lazy init, this takes a noticeable amount of time
+	auto standard = worker->cells == CELLS;
+	wait = wait || standard;
+	if (!impl->ready.valid())
+	{
+		impl->Prepare(wait);
+	}
+	if (!wait && impl->ready.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+	{
+		return; // gravOut stays as it is until then
+	}
+	if (!impl->ready.get())
+	{
+		return;
+	}
+
+	worker->Wait();
 
 	// take output
-	if (fftGravity->copyGravOut)
+	if (worker->copyGravOut)
 	{
-		fftGravity->copyGravOut = false;
-		std::swap(gravOut, fftGravity->gravOut);
+		worker->copyGravOut = false;
+		std::swap(gravOut, worker->gravOut);
 	}
 
 	// pass input (but same input => same output)
-	if (forceRecalc ||
-	    std::memcmp(&fftGravity->gravIn.mass[{ 0, 0 }], &gravIn.mass[{ 0, 0 }], MAX_NCELL * sizeof(float)) ||
-	    std::memcmp(&fftGravity->gravIn.mask[{ 0, 0 }], &gravIn.mask[{ 0, 0 }], MAX_NCELL * sizeof(float)))
+	if (forceRecalc || (!worker->exchanged && !standard) ||
+	    std::memcmp(worker->gravIn.mass.data(), gravIn.mass.data(), gravIn.mass.Base.size() * sizeof(float)) ||
+	    std::memcmp(worker->gravIn.mask.data(), gravIn.mask.data(), gravIn.mask.Base.size() * sizeof(uint32_t)))
 	{
-		fftGravity->copyGravOut = true;
-		std::swap(gravIn.mass, fftGravity->gravIn.mass);
-		fftGravity->gravIn.mask = gravIn.mask;
-		fftGravity->Dispatch();
+		worker->copyGravOut = true;
+		worker->exchanged = true;
+		std::swap(gravIn.mass, worker->gravIn.mass);
+		worker->gravIn.mask = gravIn.mask;
+		worker->Dispatch();
 	}
 }
 
 GravityPtr Gravity::Create(Vec2<int> cells)
 {
-	return GravityPtr(new GravityImpl(cells));
+	auto *impl = new GravityImpl();
+	auto ptr = GravityPtr(impl);
+	impl->worker = std::make_shared<GravityWorker>(cells);
+	return ptr;
 }
 
 void GravityDeleter::operator ()(Gravity *ptr) const

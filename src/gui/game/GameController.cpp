@@ -71,6 +71,7 @@
 #include "Misc.h"
 #include <SDL.h>
 #include <iostream>
+#include <new>
 
 GameController::GameController():
 	firstTick(true),
@@ -1286,6 +1287,10 @@ void GameController::OpenLocalSaveWindow(bool asCurrent)
 		if (!asCurrent || !gameModel->GetSaveFile())
 		{
 			tempSave->SetGameSave(std::move(gameSave));
+			if (sim->cells != CELLS)
+			{
+				gameModel->SetInfoTip("The official game cannot open worlds of this size");
+			}
 			new LocalSaveActivity(std::move(tempSave), [this](auto file) {
 				gameModel->SetSaveFile(std::move(file), gameView->ShiftBehaviour());
 			});
@@ -1311,7 +1316,7 @@ void GameController::OpenLocalSaveWindow(bool asCurrent)
 			else if (!Platform::WriteFile(saveData, gameModel->GetSaveFile()->GetName()))
 				new ErrorMessage("Error", "Unable to write save file.");
 			else
-				gameModel->SetInfoTip("Saved Successfully");
+				gameModel->SetInfoTip(gameModel->GetSimulation()->cells == CELLS ? String("Saved Successfully") : String("Saved, but the official game cannot open worlds of this size"));
 		}
 	}
 }
@@ -1489,7 +1494,7 @@ bool GameController::CheckUploadSize()
 	return false;
 }
 
-void GameController::SyncWorld()
+void GameController::SyncWorld(Rect<int> before)
 {
 	auto *sim = gameModel->GetSimulation();
 	auto &camera = gameModel->GetCamera();
@@ -1500,23 +1505,30 @@ void GameController::SyncWorld()
 	auto shift = (sim->origin - worldOrigin) * CELL;
 	worldOrigin = sim->origin;
 	camera.SetWorld(sim->res, shift);
-	gameView->WorldChanged(shift);
+	gameView->WorldChanged(shift, before);
 }
 
 void GameController::ResizeWorld(Vec2<int> cells, Vec2<int> shift)
 {
 	auto *sim = gameModel->GetSimulation();
 	gameView->PauseRendererThread();
+	auto before = RectSized(shift * CELL, sim->res);
 	auto edgeMode = sim->edgeMode;
 	if (edgeMode == EDGE_SOLID)
 	{
 		// Solid edges are walls; without this, the current ones would end up inside a larger world.
 		sim->SetEdgeMode(EDGE_VOID);
 	}
+	Defer restoreEdgeMode([sim, edgeMode]() {
+		sim->SetEdgeMode(edgeMode);
+	});
+	if (!GameModel::WorldFitsMemory(cells, sim->parts.active))
+	{
+		throw std::bad_alloc();
+	}
 	sim->ResizeWorld(cells, shift);
-	sim->SetEdgeMode(edgeMode);
-	gameModel->GetRenderer()->ClearAccumulation();
-	SyncWorld();
+	gameModel->GetRenderer()->WorldResized(cells, shift);
+	SyncWorld(before);
 }
 
 void GameController::SetWorldSize(Vec2<int> cells)
@@ -1526,7 +1538,14 @@ void GameController::SetWorldSize(Vec2<int> cells)
 		return;
 	}
 	HistorySnapshot();
-	ResizeWorld(cells, { 0, 0 });
+	try
+	{
+		ResizeWorld(cells, { 0, 0 });
+	}
+	catch (const std::bad_alloc &)
+	{
+		gameModel->Log("Not enough memory for a world of this size", false);
+	}
 }
 
 void GameController::FitWorld()
@@ -1571,24 +1590,38 @@ Vec2<int> GameController::GrowWorld(Rect<int> area)
 	{
 		return { 0, 0 };
 	}
-	auto growAxis = [](int first, int last, int size, int maxSize) {
-		auto room = maxSize - size;
+	auto growAxis = [](int first, int last, int size) {
 		// One cell more than needed because edges destroy or stop what touches them.
 		auto before = first < 0 ? ceilDiv(1 - floorDiv(first, CELL).first, step).first * step : 0;
 		auto after = last >= size * CELL ? ceilDiv(last / CELL + 2 - size, step).first * step : 0;
-		before = std::min(before, room);
-		after = std::min(after, room - before);
 		return std::pair{ before, size + before + after };
 	};
 	auto end = area.pos + area.size - Vec2{ 1, 1 };
-	auto [ left, width ] = growAxis(area.pos.X, end.X, sim->xcells, MAX_XCELLS);
-	auto [ top, height ] = growAxis(area.pos.Y, end.Y, sim->ycells, MAX_YCELLS);
+	auto [ left, width ] = growAxis(area.pos.X, end.X, sim->xcells);
+	auto [ top, height ] = growAxis(area.pos.Y, end.Y, sim->ycells);
 	auto newCells = Vec2{ width, height };
 	if (newCells == sim->cells)
 	{
 		return { 0, 0 };
 	}
-	ResizeWorld(newCells, { left, top });
+	try
+	{
+		if (!ValidWorldSize(newCells))
+		{
+			throw std::bad_alloc();
+		}
+		ResizeWorld(newCells, { left, top });
+	}
+	catch (const std::bad_alloc &)
+	{
+		if (!worldFull)
+		{
+			worldFull = true;
+			gameModel->Log(String::Build("The world has reached the memory limit of ", GameModel::GetWorldMemoryLimit(), " MB, see World memory in the settings"), false);
+		}
+		return { 0, 0 };
+	}
+	worldFull = false;
 	return Vec2{ left, top } * CELL;
 }
 

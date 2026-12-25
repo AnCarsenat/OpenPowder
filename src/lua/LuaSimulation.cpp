@@ -1140,8 +1140,20 @@ static int worldSize(lua_State *L)
 	if (lua_gettop(L))
 	{
 		lsi->AssertInterfaceEvent();
-		luaL_checktype(L, 1, LUA_TBOOLEAN);
-		lsi->gameController->SetWorldSize(lua_toboolean(L, 1) ? MAXCELLS : CELLS);
+		auto cells = CELLS;
+		if (lua_isnumber(L, 1)) // width and height
+		{
+			auto toCells = [](int size, int smallest) {
+				return std::clamp(size / CELL + (size % CELL ? 1 : 0), smallest, MAX_WORLD_CELLS);
+			};
+			cells = { toCells(luaL_checkint(L, 1), CELLS.X), toCells(luaL_checkint(L, 2), CELLS.Y) };
+		}
+		else
+		{
+			luaL_checktype(L, 1, LUA_TBOOLEAN);
+			cells = lua_toboolean(L, 1) ? LARGE_CELLS : CELLS;
+		}
+		lsi->gameController->SetWorldSize(cells);
 		return 0;
 	}
 	lua_pushinteger(L, lsi->sim->xres);

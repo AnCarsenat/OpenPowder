@@ -2,14 +2,14 @@ wait 10
 move 300 300
 key F1
 wait 220
-shot a.ppm
+shot a
 key 1
 wait 220
-shot b.ppm
+shot b
 key 5
 wait 220
-shot c.ppm
+shot c
 key Z
 wait 4
-shot d.ppm
+shot d
 quit

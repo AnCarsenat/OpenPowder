@@ -14,8 +14,10 @@
  */
 
 #pragma once
-#include <cstdlib>
+#include <array>
+#include <cstddef>
 #include <exception>
+#include <vector>
 
 class CoordStackOverflowException: public std::exception
 {
@@ -30,41 +32,42 @@ public:
 
 class CoordStack
 {
-private:
-	unsigned short (*stack)[2];
-	int stack_size;
-	const static int stack_limit = MAX_XRES*MAX_YRES;
+	std::vector<std::array<int, 2>> stack;
+	size_t limit;
+
 public:
-	CoordStack() :
-		stack(nullptr),
-		stack_size(0)
+	explicit CoordStack(size_t newLimit) : limit(newLimit)
 	{
-		stack = new unsigned short[stack_limit][2];
 	}
-	~CoordStack()
+
+	void SetLimit(size_t newLimit)
 	{
-		delete[] stack;
+		limit = newLimit;
 	}
+
 	void push(int x, int y)
 	{
-		if (stack_size>=stack_limit)
+		if (stack.size() >= limit)
+		{
 			throw CoordStackOverflowException();
-		stack[stack_size][0] = x;
-		stack[stack_size][1] = y;
-		stack_size++;
+		}
+		stack.push_back({ x, y });
 	}
-	void pop(int& x, int& y)
+
+	void pop(int &x, int &y)
 	{
-		stack_size--;
-		x = stack[stack_size][0];
-		y = stack[stack_size][1];
+		x = stack.back()[0];
+		y = stack.back()[1];
+		stack.pop_back();
 	}
+
 	int getSize() const
 	{
-		return stack_size;
+		return int(stack.size());
 	}
+
 	void clear()
 	{
-		stack_size = 0;
+		stack.clear();
 	}
 };

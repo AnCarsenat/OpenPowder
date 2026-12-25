@@ -47,10 +47,11 @@ class TagsController;
 class ConsoleController;
 class GameController : public ClientListener, public ExplicitSingleton<GameController>
 {
+	bool worldFull = false; // the user knows that there is not enough memory to grow
 	Vec2<int> worldOrigin = { 0, 0 }; // Simulation::origin that the view is adjusted to
 
 	void ResizeWorld(Vec2<int> cells, Vec2<int> shift);
-	void SyncWorld(); // adjusts the view if the size of the simulation has changed
+	void SyncWorld(Rect<int> before = RectSized(Vec2{ 0, 0 }, Vec2{ 0, 0 })); // adjusts the view if the size of the simulation has changed
 	Vec2<int> GrowWorld(Rect<int> area); // returns how far the contents have moved, both are in particles
 	Vec2<int> GrowWorldForTool(int toolSelection, ui::Point point1, ui::Point point2);
 

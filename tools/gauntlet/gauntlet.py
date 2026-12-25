@@ -99,9 +99,10 @@ class Gauntlet:
             raise Failed("compiler warnings:\n" + "\n".join(found[:20]))
 
     def build_sanitized(self):
-        build = self.work / "build-sanitized"
+        build = self.work / "build-checked"
+        # The compiler does not know how big maps of the world are, these check themselves.
         flags = "-fsanitize=bounds"
-        self.configure(ROOT, build, f"-Dcpp_args={flags}", f"-Dcpp_link_args={flags}")
+        self.configure(ROOT, build, f"-Dcpp_args={flags} -DCHECK_MAP_BOUNDS", f"-Dcpp_link_args={flags}")
         self.ninja(build)
         self.sanitized = build / "openpowder"
 
@@ -203,13 +204,17 @@ class Gauntlet:
 
     def check_pixels(self):
         """unzoomed picture is that of the official game"""
-        # Glowing elements flicker, so a picture taken one frame later is different. This happens on a busy
-        # computer, but not to the same picture every time, unlike a real difference.
-        different = None
+        # Glowing elements flicker, and on a busy computer one of the games can be some frames ahead. So there
+        # are several pictures in a row of each view, and one of them has to be exactly one of the official game.
+        def pictures(folder, view):
+            found = {path.read_bytes() for path in folder.glob(f"{view}-*.ppm")}
+            if not found:
+                raise Failed(f"there are no pictures {view} in {folder}")
+            return found
+        different = set("abcd")
         for _ in range(4):
-            (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text())
-            now = {shot.name for shot in a.glob("*.ppm") if shot.read_bytes() != (b / shot.name).read_bytes()}
-            different = now if different is None else different & now
+            (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text(), SHIM_TIME=1700000000)
+            different = {view for view in different if not pictures(a, view) & pictures(b, view)}
             if not different:
                 return
         raise Failed(f"compare {', '.join(sorted(different))} in {a} and {b}")
@@ -242,6 +247,9 @@ class Gauntlet:
     def check_grow(self):
         """building outside of the world makes it bigger and changes nothing else"""
         self.expect("grow", "size=")
+        out, _ = self.run("memory-limit", self.game, "memory_limit.lua", prefs={"Simulation": {"WorldMemoryLimit": 100}})
+        if "limit 1020x640 1020x640 parts=1" not in out:
+            raise Failed(f"a world that needs too much memory should be refused and leave everything as it is: {out[-3:]}")
 
     def check_fixes(self):
         """bugs of the official game that are fixed here"""
@@ -261,14 +269,17 @@ class Gauntlet:
         """saves go both ways between this and the official game"""
         (a, fa), (b, fb) = self.pair("save-write", "save_write.lua")
         name = lambda out, kind: next((l.split()[1] for l in out if l.startswith(kind + " ")), "") + ".stm"
-        theirs, ours, large = fa / "stamps" / name(a, "STAMP"), fb / "stamps" / name(b, "STAMP"), fb / "stamps" / name(b, "BIG")
+        theirs, ours, large, huge = fa / "stamps" / name(a, "STAMP"), *(fb / "stamps" / name(b, kind) for kind in ("STAMP", "BIG", "HUGE"))
         for label, game, first in ("official game", self.reference, ours), ("this game", self.game, theirs):
-            out, _ = self.run("save-read-" + label.split()[0], game, "save_read.lua", files={"stamps/aaaaaaaa00.stm": first, "stamps/bbbbbbbb00.stm": large}, T_S="aaaaaaaa00", T_G="bbbbbbbb00")
+            out, _ = self.run("save-read-" + label.split()[0], game, "save_read.lua", files={"stamps/aaaaaaaa00.stm": first, "stamps/bbbbbbbb00.stm": large, "stamps/cccccccc00.stm": huge},
+                T_S="aaaaaaaa00", T_G="bbbbbbbb00", T_H="cccccccc00")
             opened = [l for l in out if l.startswith("OPEN")]
-            if len(opened) != 2 or not opened[0].endswith("parts=120 wall=8"):
+            if len(opened) != 3 or not opened[0].endswith("parts=120 wall=8"):
                 raise Failed(f"{label} did not load the save of the other: {opened}")
-            if game == self.reference and "invalid size" not in opened[1]:
-                raise Failed(f"official game should refuse a large save politely: {opened[1]}")
+            if game == self.reference and not all("invalid size" in l for l in opened[1:]):
+                raise Failed(f"official game should refuse large saves politely: {opened[1:]}")
+            if game == self.game and not opened[2].endswith("far=true,8,7.0"):
+                raise Failed(f"a save with more than 255 cells came back different: {opened[2]}")
 
     def large(self, name, game, frames=0, lua="large_world.lua", edges=(0, 2)):
         def one(edge):
@@ -286,6 +297,21 @@ class Gauntlet:
     def check_resize(self):
         """falling water goes on falling when the world changes size"""
         self.large("resize", self.game, lua="resize.lua", edges=(0, 1))
+
+    def check_tiles(self):
+        """skipping the empty parts of big worlds changes nothing"""
+        def one(run):
+            scene, skip = run
+            out, _ = self.run(f"tiles-{scene}-{'skip' if skip else 'all'}", self.game, "tiles.lua", prefs={"Simulation": {"SkipTiles": skip}}, T_SCENE=scene)
+            return [l for l in out if l.startswith("f=")]
+        scenes = "calm", "warm", "every"
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            out = list(pool.map(one, [(scene, skip) for scene in scenes for skip in (True, False)]))
+        for i, scene in enumerate(scenes):
+            skip, everything = out[2 * i], out[2 * i + 1]
+            if len(everything) < 10 or skip != everything:
+                line = next((f"{a} / {b}" for a, b in zip(skip, everything) if a != b), f"{len(skip)} and {len(everything)} lines")
+                raise Failed(f"tiles ({scene}): with / without skipping: {line}")
 
     def check_bounds(self):
         """the same with array bounds checked"""
@@ -316,7 +342,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow fixes physics_fixes saves large_world resize bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow fixes physics_fixes saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

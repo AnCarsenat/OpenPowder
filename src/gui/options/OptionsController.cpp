@@ -97,6 +97,11 @@ void OptionsController::SetWorldSizeMode(int mode)
 	model->SetWorldSizeMode(mode);
 }
 
+void OptionsController::SetWorldMemoryLimit(int limit)
+{
+	model->SetWorldMemoryLimit(limit);
+}
+
 void OptionsController::SetEdgeMode(int edgeMode)
 {
 	model->SetEdgeMode(edgeMode);

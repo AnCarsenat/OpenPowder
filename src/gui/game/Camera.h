@@ -14,7 +14,6 @@ class Camera
 	void SetScale(double newScale, Vec2<int> anchor);
 
 public:
-	static constexpr double minScale = 0.5; // the largest world fits
 	static constexpr double maxScale = 16.0;
 
 	Camera();
@@ -23,6 +22,8 @@ public:
 	{
 		return world;
 	}
+
+	double GetMinScale() const; // the whole world fits
 
 	double GetScale() const
 	{
@@ -45,6 +46,9 @@ public:
 
 	// Zoom by a number of steps, positive is closer, keeping what is under anchor in place.
 	void Zoom(int steps, Vec2<int> anchor);
+
+	// The part of the world that is visible, and what is visible around it.
+	Rect<int> GetVisibleArea() const;
 
 	// Move the view by this many window pixels.
 	void Pan(Vec2<int> offset);

@@ -21,7 +21,8 @@ OpenPowder is an unofficial fork of [The Powder Toy](https://github.com/The-Powd
 * One pull request does one thing and closes one issue. Refactoring that the change does not need goes in its own pull request.
 * Look for an existing way to do it before adding one. Follow the style of the file you are in: tabs, braces on their own lines, no reformatting of lines you do not otherwise change.
 * Fewer differences from upstream make merging its updates easier. Prefer new files and small hooks to rewriting existing code.
-* The size of a simulation is known at run time only: use `sim->xres`, `sim->cells`, `sim->parts.limit` and `sim->InBounds()`. `XRES`, `CELLS`, `NPART` are the official size; `MAX_XRES` and so on are for the size of arrays. Arrays are always `MAX_` wide, only the first `yres` rows are in use.
+* The size of a simulation is known at run time only, and it changes while the game runs: use `sim->xres`, `sim->cells`, `sim->parts.limit` and `sim->InBounds()`. `XRES`, `CELLS`, `NPART` are the official size. Maps are `Map2D`, used like arrays: `pmap[y][x]`. Do not keep pointers or a `MapView` from one frame to the next. New maps have to be added to `src/simulation/WorldSize.cpp`.
+* Most of a big world is empty and must not cost time. Loops over all pixels use `SkipUnused`, and whatever puts a particle into `pmap` or `photons` calls `MarkUsed`. The `tiles` check fails if this changes any result.
 * Shortcuts go in the table in `src/gui/game/KeyBindings.cpp`, never directly in `OnKeyPress`, so that they can be changed and appear in the help.
 * The mouse is in window coordinates, the simulation in world coordinates. Convert once, with `GameController::PointTranslate` or `Camera`.
 * `-ffast-math` lets the compiler round differently after harmless looking edits to loops with floating point numbers. If the `simulation` check fails after such an edit, this is why.
