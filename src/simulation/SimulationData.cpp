@@ -353,9 +353,9 @@ bool SimulationData::IsSpecialHeatInsulator(const Particle &p) const
 	return elements[p.type].HeatConduct == 0 || (p.type == PT_HSWC && p.life != 10) || ((p.type == PT_PIPE || p.type == PT_PPIP) && (p.tmp & PFLAG_CAN_CONDUCT) == 0);
 }
 
-float SimulationData::HeatCapacityOf(const Particle &p) const
+float SimulationData::PipeHeatCapacity(const Particle &p) const
 {
-	if ((p.type == PT_PIPE || p.type == PT_PPIP) && IsElement(p.ctype))
+	if (IsElement(p.ctype))
 		return elements[p.type].HeatCapacity + elements[p.ctype].HeatCapacity;
 	else
 		return elements[p.type].HeatCapacity;

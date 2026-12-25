@@ -19,3 +19,12 @@ inline bool SimulationData::IsHeatInsulator(const Particle &p) const
 	}
 	return IsSpecialHeatInsulator(p);
 }
+
+inline float SimulationData::HeatCapacityOf(const Particle &p) const
+{
+	if (p.type != PT_PIPE && p.type != PT_PPIP)
+	{
+		return elements[p.type].HeatCapacity;
+	}
+	return PipeHeatCapacity(p);
+}
