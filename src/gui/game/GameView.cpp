@@ -246,7 +246,7 @@ GameView::GameView():
 	reloadButton->SetIcon(IconReload);
 	reloadButton->Appearance.Margin.Left+=2;
 	currentX+=18;
-	reloadButton->SetActionCallback({ [this] { c->ReloadSim(); }, [this] { c->OpenSavePreview(); } });
+	reloadButton->SetActionCallback({ [this] { c->ReloadOrClearSim(); }, [this] { c->OpenSavePreview(); } });
 	AddComponent(reloadButton);
 
 	saveSimulationButton = new SplitButton(ui::Point(currentX, Size.Y-16), ui::Point(150, 15), "[untitled simulation]", "", "", 19);
@@ -924,7 +924,7 @@ void GameView::NotifySaveChanged(GameModel * sender)
 	{
 		saveSimulationButton->SetShowSplit(false);
 		saveSimulationButton->SetText("[untitled simulation]");
-		reloadButton->Enabled = false;
+		reloadButton->Enabled = true; // clears everything
 		upVoteButton->Enabled = false;
 		upVoteButton->Appearance.BackgroundDisabled = (ui::Colour(0, 0, 0));
 		upVoteButton->Appearance.BorderDisabled = ui::Colour(100, 100, 100),
