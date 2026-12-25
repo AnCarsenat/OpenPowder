@@ -1447,6 +1447,11 @@ void GameView::OnKeyPress(int key, int scan, bool repeat, bool shift, bool ctrl,
 	auto gameAction = keyBindings.Find(keyContextGame, key, scan, shift, ctrl, alt);
 	if (repeat && !(gameAction && *gameAction >= keyActionZoomIn && *gameAction <= keyActionViewDown))
 		return;
+	if (gameAction && *gameAction >= keyActionMax)
+	{
+		c->RunShortcut(*gameAction);
+		return;
+	}
 	if (key == SDLK_AC_BACK)
 	{
 		if (ALLOW_QUIT)

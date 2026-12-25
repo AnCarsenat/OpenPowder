@@ -63,3 +63,7 @@ void CommandInterface::StopMod(ByteString name)
 void CommandInterface::NoteError(const String &message)
 {
 }
+
+void CommandInterface::RunShortcut(int action)
+{
+}

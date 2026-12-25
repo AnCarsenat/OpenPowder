@@ -14,6 +14,19 @@ constexpr auto rowHeight = 18;
 constexpr auto slotWidth = 84;
 static const String defaultStatus = "Click a field to set a key, click it twice to clear it";
 
+// A key that the action would have if something else did not have it.
+static std::optional<KeyChord> TakenDefault(KeyAction action)
+{
+	for (auto &chord : KeyBindings::GetInfo(action).defaults)
+	{
+		if (KeyBindings::Ref().TakenBy(action, chord))
+		{
+			return chord;
+		}
+	}
+	return std::nullopt;
+}
+
 KeyBindingsView::KeyBindingsView() : ui::Window(ui::Point(-1, -1), ui::Point(460, 340))
 {
 	auto addLabel = [this](ui::Point position, ui::Point size, String text) {
@@ -31,9 +44,8 @@ KeyBindingsView::KeyBindingsView() : ui::Window(ui::Point(-1, -1), ui::Point(460
 	auto *scrollPanel = new ui::ScrollPanel({ 1, 23 }, { Size.X - 2, Size.Y - 59 });
 	AddComponent(scrollPanel);
 	int currentY = 6;
-	for (int i = 0; i < keyActionMax; ++i)
+	for (auto action : KeyBindings::Ref().GetActions())
 	{
-		auto action = KeyAction(i);
 		auto slotsX = Size.X - 12 - KeyBindings::maxChords * slotWidth;
 		scrollPanel->AddChild(addLabel({ 8, currentY }, { slotsX - 12, 16 }, KeyBindings::GetInfo(action).description));
 		for (int index = 0; index < KeyBindings::maxChords; ++index)
@@ -85,9 +97,8 @@ void KeyBindingsView::SetStatus(String text)
 
 void KeyBindingsView::UpdateButtons()
 {
-	for (int i = 0; i < keyActionMax; ++i)
+	for (auto action : KeyBindings::Ref().GetActions())
 	{
-		auto action = KeyAction(i);
 		auto &chords = KeyBindings::Ref().Get(action);
 		for (int index = 0; index < KeyBindings::maxChords; ++index)
 		{
@@ -95,6 +106,10 @@ void KeyBindingsView::UpdateButtons()
 			if (capturing == Slot{ action, index })
 			{
 				button->SetText("\boPress a key");
+			}
+			else if (index == 0 && chords.empty() && TakenDefault(action))
+			{
+				button->SetText("\bg" + KeyBindings::ChordName(action, *TakenDefault(action)) + " taken");
 			}
 			else
 			{

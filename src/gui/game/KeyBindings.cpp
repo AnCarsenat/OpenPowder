@@ -3,6 +3,8 @@
 #include "prefs/GlobalPrefs.h"
 #include <SDL.h>
 #include <algorithm>
+#include <array>
+#include <iterator>
 
 namespace
 {
@@ -152,9 +154,13 @@ std::optional<KeyChord> KeyChord::Parse(ByteString str)
 		}
 		return false;
 	};
-	chord.ctrl = takePrefix("Ctrl+");
-	chord.shift = takePrefix("Shift+");
-	chord.alt = takePrefix("Alt+");
+	while (true)
+	{
+		if      (takePrefix("Ctrl+" )) chord.ctrl  = true;
+		else if (takePrefix("Shift+")) chord.shift = true;
+		else if (takePrefix("Alt+"  )) chord.alt   = true;
+		else break;
+	}
 	if (takePrefix("#"))
 	{
 		chord.scan = str.ToNumber<int>(true);
@@ -170,32 +176,82 @@ std::optional<KeyChord> KeyChord::Parse(ByteString str)
 	return chord;
 }
 
+static std::optional<KeyBindings::Chords> GetStored(KeyAction action)
+{
+	auto stored = GlobalPrefs::Ref().Get<std::vector<ByteString>>(PrefPath(action));
+	if (!stored)
+	{
+		return std::nullopt;
+	}
+	KeyBindings::Chords chords;
+	for (auto &str : *stored)
+	{
+		auto chord = KeyChord::Parse(str);
+		if (chord && int(chords.size()) < KeyBindings::maxChords)
+		{
+			chords.push_back(*chord);
+		}
+	}
+	return chords;
+}
+
 KeyBindings::KeyBindings()
 {
-	auto &prefs = GlobalPrefs::Ref();
 	for (int i = 0; i < keyActionMax; ++i)
 	{
 		auto action = KeyAction(i);
-		auto stored = prefs.Get<std::vector<ByteString>>(PrefPath(action));
-		if (!stored)
+		bindings[action] = GetStored(action).value_or(GetInfo(action).defaults);
+	}
+}
+
+std::vector<KeyAction> KeyBindings::GetActions() const
+{
+	std::vector<KeyAction> actions;
+	for (auto &[ action, chords ] : bindings)
+	{
+		actions.push_back(action);
+	}
+	return actions;
+}
+
+std::optional<KeyAction> KeyBindings::TakenBy(KeyAction action, KeyChord chord) const
+{
+	for (auto &[ other, chords ] : bindings)
+	{
+		if (other != action && GetInfo(other).context == GetInfo(action).context && std::find(chords.begin(), chords.end(), chord) != chords.end())
 		{
-			bindings[action] = GetInfo(action).defaults;
-			continue;
-		}
-		for (auto &str : *stored)
-		{
-			auto chord = KeyChord::Parse(str);
-			if (chord && int(bindings[action].size()) < maxChords)
-			{
-				bindings[action].push_back(*chord);
-			}
+			return other;
 		}
 	}
+	return std::nullopt;
+}
+
+KeyBindings::Chords KeyBindings::WithoutTaken(KeyAction action, const Chords &chords) const
+{
+	Chords free;
+	std::copy_if(chords.begin(), chords.end(), std::back_inserter(free), [this, action](auto &chord) {
+		return !TakenBy(action, chord);
+	});
+	return free;
+}
+
+KeyAction KeyBindings::Add(ActionInfo info)
+{
+	auto action = KeyAction(nextAdded++);
+	added[action] = info;
+	bindings[action] = WithoutTaken(action, GetStored(action).value_or(info.defaults));
+	return action;
+}
+
+void KeyBindings::Remove(KeyAction action)
+{
+	added.erase(action);
+	bindings.erase(action);
 }
 
 const KeyBindings::ActionInfo &KeyBindings::GetInfo(KeyAction action)
 {
-	return Infos()[action];
+	return action < keyActionMax ? Infos()[action] : Ref().added.at(action);
 }
 
 bool KeyBindings::IsModifier(int scan)
@@ -227,22 +283,12 @@ std::optional<KeyAction> KeyBindings::Bind(KeyAction action, int index, KeyChord
 	{
 		chords.erase(chords.begin() + index);
 	}
-	std::optional<KeyAction> takenFrom;
-	for (int i = 0; i < keyActionMax; ++i)
+	std::erase(chords, chord);
+	auto takenFrom = TakenBy(action, chord);
+	if (takenFrom)
 	{
-		auto other = KeyAction(i);
-		if (GetInfo(other).context != GetInfo(action).context)
-		{
-			continue;
-		}
-		if (std::erase(bindings[other], chord))
-		{
-			Save(other);
-			if (other != action)
-			{
-				takenFrom = other;
-			}
-		}
+		std::erase(bindings[*takenFrom], chord);
+		Save(*takenFrom);
 	}
 	chords.insert(chords.begin() + std::min(index, int(chords.size())), chord);
 	Save(action);
@@ -262,11 +308,14 @@ void KeyBindings::Unbind(KeyAction action, int index)
 void KeyBindings::ResetAll()
 {
 	Prefs::DeferWrite dw(GlobalPrefs::Ref());
-	for (int i = 0; i < keyActionMax; ++i)
+	for (auto &[ action, chords ] : bindings)
 	{
-		auto action = KeyAction(i);
-		bindings[action] = GetInfo(action).defaults;
+		chords = GetInfo(action).defaults;
 		Save(action);
+	}
+	for (auto &[ action, info ] : added)
+	{
+		bindings[action] = WithoutTaken(action, info.defaults);
 	}
 }
 
@@ -278,14 +327,13 @@ std::optional<KeyAction> KeyBindings::Find(KeyContext context, int key, int scan
 	}
 	std::optional<KeyAction> best;
 	int bestScore = -1;
-	for (int i = 0; i < keyActionMax; ++i)
+	for (auto &[ action, chords ] : bindings)
 	{
-		auto action = KeyAction(i);
 		if (GetInfo(action).context != context)
 		{
 			continue;
 		}
-		for (auto &chord : bindings[action])
+		for (auto &chord : chords)
 		{
 			if (chord.scan != scan || (chord.ctrl && !ctrl) || (chord.shift && !shift) || (chord.alt && !alt))
 			{
@@ -323,9 +371,10 @@ String KeyBindings::ChordName(KeyAction action, KeyChord chord)
 
 String KeyBindings::Name(KeyAction action) const
 {
-	if (bindings[action].empty())
+	auto &chords = Get(action);
+	if (chords.empty())
 	{
 		return "(not bound)";
 	}
-	return ChordName(action, bindings[action][0]);
+	return ChordName(action, chords[0]);
 }

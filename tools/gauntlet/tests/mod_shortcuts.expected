@@ -1,0 +1,18 @@
+key raw m shift ctrl
+key shortcut default
+key raw m
+key raw j
+key raw u
+key shortcut chosen
+key raw c  ctrl
+key raw o
+key block true
+key raw m shift ctrl
+key block false
+key error mods/keys.lua:7: in a shortcut
+key again true
+key again There is a shortcut called mine already
+key again There is no key called Ctrl+Nonsense
+key raw m shift ctrl
+key shortcut default
+key raw m shift ctrl

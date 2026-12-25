@@ -156,12 +156,14 @@ public:
 	struct Mod
 	{
 		ByteString name;
+		String title;
 		bool loaded = false;
 		String error;
 		// What it added to the game, other than event handlers and components.
 		std::set<int> elements;
 		std::set<int> tools;
 		std::set<int> changedElements;
+		std::set<int> shortcuts;
 		std::vector<LuaSmartRef> onUnload;
 	};
 
@@ -177,6 +179,7 @@ private:
 
 public:
 	std::vector<std::pair<ByteString, bool>> modRequests;
+	std::map<int, LuaSmartRef> shortcuts; // by KeyAction; must come after luaState
 	std::map<ByteString, int> formerElementIDs; // so that elements keep theirs when a mod is reloaded
 	Mod *CurrentMod(lua_State *L); // the one that is calling into the game, if any
 	void NoteElementChange(lua_State *L, int id);

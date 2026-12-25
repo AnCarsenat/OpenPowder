@@ -750,6 +750,11 @@ bool GameController::KeyRelease(int key, int scan, bool repeat, bool shift, bool
 	return ret;
 }
 
+void GameController::RunShortcut(KeyAction action)
+{
+	commandInterface->RunShortcut(action);
+}
+
 void GameController::InitCommandInterface()
 {
 	commandInterface->Init();
