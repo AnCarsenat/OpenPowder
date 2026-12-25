@@ -201,6 +201,62 @@ constexpr RGBA RGB::WithAlpha(uint8_t a) const
 	return RGBA(Red, Green, Blue, a);
 }
 
+// The components of a pixel, each in 16 bits of its own, so that one operation works on all three.
+// Gives the same results as RGB::Blend and RGB::Add.
+struct PixelLanes
+{
+	uint64_t lanes;
+
+	static constexpr uint64_t low = UINT64_C(0x00FF00FF00FF);
+	static constexpr uint64_t one = UINT64_C(0x000100010001);
+
+	static constexpr PixelLanes Unpack(pixel px)
+	{
+		return { (uint64_t(px) & 0xFF) | (uint64_t(px) & 0xFF00) << 8 | (uint64_t(px) & 0xFF0000) << 16 };
+	}
+
+	constexpr pixel Pack() const
+	{
+		return pixel(lanes & 0xFF) | (pixel(lanes >> 8) & 0xFF00) | (pixel(lanes >> 16) & 0xFF0000);
+	}
+
+	// Each component has to be at most 0xFF * 0xFF.
+	constexpr PixelLanes Div255() const
+	{
+		return { ((lanes + one + ((lanes >> 8) & low)) >> 8) & low };
+	}
+
+	// Each component has to be at most 0xFF before.
+	constexpr PixelLanes AddSaturated(PixelLanes other) const
+	{
+		auto sum = lanes + other.lanes;
+		return { (sum | ((sum >> 8) & one) * 0xFF) & low };
+	}
+};
+
+// What is needed to blend the same colour onto many pixels.
+struct PixelBlend
+{
+	uint64_t add;
+	uint32_t keep;
+
+	constexpr PixelBlend(RGBA colour):
+		add(PixelLanes::Unpack(colour.NoAlpha().Pack()).lanes * colour.Alpha),
+		keep(0xFF - colour.Alpha)
+	{
+	}
+
+	constexpr PixelLanes operator ()(PixelLanes px) const
+	{
+		return PixelLanes{ px.lanes * keep + add }.Div255();
+	}
+
+	constexpr pixel operator ()(pixel px) const
+	{
+		return (*this)(PixelLanes::Unpack(px)).Pack();
+	}
+};
+
 constexpr inline RGBA operator ""_argb(unsigned long long value)
 {
 	return RGBA::Unpack(value);

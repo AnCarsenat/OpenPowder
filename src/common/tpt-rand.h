@@ -10,12 +10,52 @@ public:
 
 private:
 	State s;
-	uint64_t next();
+
+	static uint64_t rotl(uint64_t x, int k)
+	{
+		return (x << k) | (x >> (64 - k));
+	}
+
+	/* xoroshiro128+ by David Blackman and Sebastiano Vigna */
+	uint64_t next()
+	{
+		const uint64_t s0 = s[0];
+		uint64_t s1 = s[1];
+		const uint64_t result = s0 + s1;
+
+		s1 ^= s0;
+		s[0] = rotl(s0, 55) ^ s1 ^ (s1 << 14); // a, b
+		s[1] = rotl(s1, 36); // c
+
+		return result;
+	}
+
 public:
-	unsigned int operator()();
-	unsigned int gen();
-	int between(int lower, int upper);
-	bool chance(int numerator, unsigned int denominator);
+	// These are here and not in the .cpp file because particles call them all the time, mostly with
+	// constants, which spares a slow division.
+	unsigned int operator()()
+	{
+		return next()&0xFFFFFFFF;
+	}
+
+	unsigned int gen()
+	{
+		return next() & 0x7FFFFFFF;
+	}
+
+	int between(int lower, int upper)
+	{
+		unsigned int r = next();
+		return static_cast<int>(r % ((unsigned int)(upper) - (unsigned int)(lower) + 1U)) + lower;
+	}
+
+	bool chance(int numerator, unsigned int denominator)
+	{
+		if (numerator < 0)
+			return false;
+		return next() % denominator < static_cast<unsigned int>(numerator);
+	}
+
 	float uniform01();
 	double uniform01Double();
 

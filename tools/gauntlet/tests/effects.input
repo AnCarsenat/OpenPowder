@@ -1,0 +1,18 @@
+wait 200
+move 300 200
+key 7
+wait 220
+shot lens
+key 4
+wait 220
+shot fire
+key 5
+wait 220
+shot blob
+key 6
+wait 220
+shot heat
+key F ctrl
+wait 60
+shot find
+quit

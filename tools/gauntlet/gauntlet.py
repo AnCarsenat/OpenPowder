@@ -202,8 +202,7 @@ class Gauntlet:
         if worst > 1e-5: # FFTW may choose another algorithm each time, which rounds differently
             raise Failed(f"field differs by up to {worst}")
 
-    def check_pixels(self):
-        """unzoomed picture is that of the official game"""
+    def same_pictures(self, name, views):
         # Glowing elements flicker, and on a busy computer one of the games can be some frames ahead. So there
         # are several pictures in a row of each view, and one of them has to be exactly one of the official game.
         def picture(path):
@@ -220,13 +219,21 @@ class Gauntlet:
             if not found:
                 raise Failed(f"there are no pictures {view} in {folder}")
             return found
-        different = set("abcd")
+        different = set(views)
         for _ in range(4):
-            (_, a), (_, b) = self.pair("pixels", "pixels.lua", script=(TESTS / "pixels.input").read_text(), SHIM_TIME=1700000000)
+            (_, a), (_, b) = self.pair(name, name + ".lua", script=(TESTS / (name + ".input")).read_text(), SHIM_TIME=1700000000)
             different = {view for view in different if not pictures(a, view) & pictures(b, view)}
             if not different:
                 return
         raise Failed(f"compare {', '.join(sorted(different))} in {a} and {b}")
+
+    def check_pixels(self):
+        """unzoomed picture is that of the official game"""
+        self.same_pictures("pixels", "abcd")
+
+    def check_effects(self):
+        """gravity lens, fire, blobs and the element finder look like in the official game"""
+        self.same_pictures("effects", ["lens", "fire", "blob", "heat", "find"])
 
     def check_shortcuts(self):
         """default shortcuts do what they do in the official game, except for reloading"""
@@ -433,7 +440,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload prop mods mod_shortcuts mod_data window_parts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels effects shortcuts azerty zoom grow reload prop mods mod_shortcuts mod_data window_parts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

@@ -36,6 +36,7 @@ namespace
 		};
 		void MovementPhase(int i, Neighbourhood neighbourhood);
 		Neighbourhood GetNeighbourhood(int i) const;
+		void PrefetchNeighbours(int i) const;
 		bool TransitionPhase(int i, const Neighbourhood &neighbourhood);
 
 		void UpdateParticles(int start, int end) final override;
@@ -2359,26 +2360,53 @@ SimulationImpl::Neighbourhood SimulationImpl::GetNeighbourhood(int i) const
 	auto &sd = SimulationData::CRef();
 	auto &elements = sd.elements;
 	Neighbourhood n;
-	auto j = 0;
-	for (auto nx=-1; nx<2; nx++)
+	auto above = pmap[y - 1];
+	auto beside = pmap[y];
+	auto below = pmap[y + 1];
+	n.surround[0] = above[x - 1];
+	n.surround[1] = beside[x - 1];
+	n.surround[2] = below[x - 1];
+	n.surround[3] = above[x];
+	n.surround[4] = below[x];
+	n.surround[5] = above[x + 1];
+	n.surround[6] = beside[x + 1];
+	n.surround[7] = below[x + 1];
+	for (auto j = 0; j < 8; j++)
 	{
-		for (auto ny=-1; ny<2; ny++)
-		{
-			if (nx||ny)
-			{
-				auto r = pmap[y+ny][x+nx];
-				n.surround[j] = r;
-				j++;
-				n.surround_space += (!TYP(r)); // count empty space
-				n.nt += (TYP(r)!=t); // count empty space and particles of different type
-			}
-		}
+		n.surround_space += (!TYP(n.surround[j])); // count empty space
+		n.nt += (TYP(n.surround[j])!=t); // count empty space and particles of different type
 	}
 	if (!(elements[t].Properties & TYPE_SOLID) && (elements[t].Gravity || elements[t].NewtonianGravity))
 	{
 		GetGravityField(x, y, elements[t].Gravity, elements[t].NewtonianGravity, n.pGravX, n.pGravY);
 	}
 	return n;
+}
+
+// Particles next to each other are often far from each other in memory, and most of the time was spent
+// waiting for that. This only asks for memory that is needed soon, it does not change anything.
+static void Prefetch(const void *address)
+{
+#if defined(__GNUC__)
+	__builtin_prefetch(address);
+#endif
+}
+
+void SimulationImpl::PrefetchNeighbours(int i) const
+{
+	auto &part = parts[i];
+	auto x = int(part.x + 0.5f);
+	auto y = int(part.y + 0.5f);
+	if (part.type && x >= 1 && y >= 1 && x < xres - 1 && y < yres - 1)
+	{
+		for (auto ny = y - 1; ny <= y + 1; ny++)
+		{
+			for (auto nx = x - 1; nx <= x + 1; nx++)
+			{
+				Prefetch(&parts[ID(pmap[ny][nx])]);
+			}
+		}
+	}
 }
 
 void SimulationImpl::UpdateParticles(int start, int end)
@@ -2407,6 +2435,11 @@ void SimulationImpl::UpdateParticlesImpl(int start, int end)
 	for (auto n = 0; backwards ? n < count : (start + n < end && start + n < parts.active); n++)
 	{
 		auto i = backwards ? count - 1 - n : start + n;
+		constexpr auto ahead = 8;
+		if (auto next = backwards ? i - ahead : i + ahead; next >= 0 && next < parts.active)
+		{
+			PrefetchNeighbours(next);
+		}
 		auto t = parts[i].type;
 		if (!t)
 		{
@@ -2594,6 +2627,8 @@ bool SimulationImpl::TransitionPhase(int i, const Neighbourhood &neighbourhood)
 			auto hc_total = 0.0f; // Total heat capacity of elements involved
 			auto c_heat = 0.0f; // Total heat distributed between elements
 			int surround_hconduct[8]; // IDs of elements which exchange heat
+			// Whether there are any elements that this one does not exchange heat with, see below.
+			auto choosy = t == PT_FILT || t == PT_BRAY || t == PT_PHOT || t == PT_BIZR || t == PT_BIZRG || t == PT_ELEC || t == PT_DEUT || t == PT_HSWC;
 
 			for (auto j=0; j<8; j++)
 			{
@@ -2606,13 +2641,15 @@ bool SimulationImpl::TransitionPhase(int i, const Neighbourhood &neighbourhood)
 				auto rt = TYP(r);
 
 				// Check if we can conduct heat
-				if (!rt || sd.IsHeatInsulator(parts[ID(r)])
-				        || (t == PT_FILT && (rt == PT_BRAY || rt == PT_BIZR || rt == PT_BIZRG))
+				if (!rt || sd.IsHeatInsulator(parts[ID(r)]))
+					continue;
+				if (choosy && (
+				        (t == PT_FILT && (rt == PT_BRAY || rt == PT_BIZR || rt == PT_BIZRG))
 				        || (rt == PT_FILT && (t == PT_BRAY || t == PT_PHOT || t == PT_BIZR || t == PT_BIZRG))
 				        || (t == PT_ELEC && rt == PT_DEUT)
 				        || (t == PT_DEUT && rt == PT_ELEC)
 				        || (t == PT_HSWC && rt == PT_FILT && parts[i].tmp == 1)
-				        || (t == PT_FILT && rt == PT_HSWC && parts[ID(r)].tmp == 1))
+				        || (t == PT_FILT && rt == PT_HSWC && parts[ID(r)].tmp == 1)))
 					continue;
 
 				surround_hconduct[j] = ID(r);
@@ -3386,16 +3423,27 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 					nyf = clear_yf;
 					auto nx = clear_x;
 					auto ny = clear_y;
+					// Except with radial gravity, the direction is the same everywhere in a cell.
+					auto directionCell = Vec2{ -1, -1 };
+					auto directionKnown = [this, &directionCell, &nx, &ny]() {
+						auto cell = Vec2{ nx, ny } / CELL;
+						auto known = cell == directionCell && gravityMode != GRAV_RADIAL;
+						directionCell = cell;
+						return known;
+					};
 					// Look for spaces to move horizontally (perpendicular to gravity direction), keep going until a space is found or the number of positions examined = rt
 					for (auto j=0;j<rt;j++)
 					{
-						// Calculate overall gravity direction
-						GetGravityField(nx, ny, ptGrav, 1.0f, pGravX, pGravY);
-						// Scale gravity vector so that the largest component is 1 pixel
-						auto mv = std::max(fabsf(pGravX), fabsf(pGravY));
-						if (mv<0.0001f) break;
-						pGravX /= mv;
-						pGravY /= mv;
+						if (!directionKnown())
+						{
+							// Calculate overall gravity direction
+							GetGravityField(nx, ny, ptGrav, 1.0f, pGravX, pGravY);
+							// Scale gravity vector so that the largest component is 1 pixel
+							auto mv = std::max(fabsf(pGravX), fabsf(pGravY));
+							if (mv<0.0001f) break;
+							pGravX /= mv;
+							pGravY /= mv;
+						}
 						// Move 1 pixel perpendicularly to gravity
 						// r is +1/-1, to try moving left or right at random
 						if (j)
@@ -3441,13 +3489,16 @@ void SimulationImpl::MovementPhase(int i, Neighbourhood neighbourhood)
 						clear_y = ny;
 						for (auto j=0;j<rt;j++)
 						{
-							// Calculate overall gravity direction
-							GetGravityField(nx, ny, ptGrav, 1.0f, pGravX, pGravY);
-							// Scale gravity vector so that the largest component is 1 pixel
-							auto mv = std::max(fabsf(pGravX), fabsf(pGravY));
-							if (mv<0.0001f) break;
-							pGravX /= mv;
-							pGravY /= mv;
+							if (!directionKnown())
+							{
+								// Calculate overall gravity direction
+								GetGravityField(nx, ny, ptGrav, 1.0f, pGravX, pGravY);
+								// Scale gravity vector so that the largest component is 1 pixel
+								auto mv = std::max(fabsf(pGravX), fabsf(pGravY));
+								if (mv<0.0001f) break;
+								pGravX /= mv;
+								pGravY /= mv;
+							}
 							// Move 1 pixel in the direction of gravity
 							nxf += pGravX;
 							nyf += pGravY;

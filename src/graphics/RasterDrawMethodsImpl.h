@@ -1,4 +1,6 @@
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include "common/RasterGeometry.h"
 #include "FontReader.h"
@@ -17,7 +19,29 @@ template<typename Derived, typename V>
 static inline void blendPixelUnchecked(RasterDrawMethods<Derived> &self, V Derived::*video, Vec2<int> pos, RGBA colour)
 {
 	pixel &px = (static_cast<Derived &>(self).*video)[pos];
-	px = RGB::Unpack(px).Blend(colour).Pack();
+	px = PixelBlend(colour)(px);
+}
+
+// The number of steps is known when this is compiled, so that compilers use vector instructions for it.
+template<int Pixels>
+static inline void blendPixels(pixel *to, const PixelBlend &blend)
+{
+	std::array<uint16_t, 4> const add = {{ uint16_t(blend.add), uint16_t(blend.add >> 16), uint16_t(blend.add >> 32), 0 }};
+	std::array<uint16_t, 4> const keep = {{ uint16_t(blend.keep), uint16_t(blend.keep), uint16_t(blend.keep), 0 }};
+	std::array<uint16_t, Pixels * 4> adds, keeps;
+	for (int i = 0; i < Pixels * 4; i++)
+	{
+		adds[i] = add[i & 3];
+		keeps[i] = keep[i & 3];
+	}
+	std::array<uint8_t, Pixels * 4> bytes;
+	std::memcpy(bytes.data(), to, sizeof(bytes));
+	for (int i = 0; i < Pixels * 4; i++)
+	{
+		uint16_t const sum = bytes[i] * keeps[i] + adds[i];
+		bytes[i] = uint16_t(sum + 1 + (sum >> 8)) >> 8;
+	}
+	std::memcpy(to, bytes.data(), sizeof(bytes));
 }
 
 template<typename Derived, typename V>
@@ -51,7 +75,8 @@ inline void RasterDrawMethods<Derived>::AddPixel(Vec2<int> pos, RGBA colour)
 	if (clipRect().Contains(pos))
 	{
 		pixel &px = (static_cast<Derived &>(*this).video)[pos];
-		px = RGB::Unpack(px).Add(colour).Pack();
+		auto add = PixelLanes{ PixelLanes::Unpack(colour.NoAlpha().Pack()).lanes * colour.Alpha }.Div255();
+		px = PixelLanes::Unpack(px).AddSaturated(add).Pack();
 	}
 }
 
@@ -142,8 +167,20 @@ void RasterDrawMethods<Derived>::DrawFilledRect(Rect<int> rect, RGB colour)
 template<typename Derived>
 void RasterDrawMethods<Derived>::BlendFilledRect(Rect<int> rect, RGBA colour)
 {
-	for (auto pos : rect & clipRect())
-		blendPixelUnchecked(*this, &Derived::video, pos, colour);
+	rect &= clipRect();
+	if (!rect)
+		return;
+	auto &video = static_cast<Derived &>(*this).video;
+	PixelBlend const blend(colour);
+	for (int y = rect.pos.Y; y < rect.pos.Y + rect.size.Y; y++)
+	{
+		auto *row = &*video.RowIterator(Vec2(rect.pos.X, y));
+		int x = 0;
+		for (; x + 16 <= rect.size.X; x += 16)
+			blendPixels<16>(row + x, blend);
+		for (; x < rect.size.X; x++)
+			row[x] = blend(row[x]);
+	}
 }
 
 template<typename Derived>

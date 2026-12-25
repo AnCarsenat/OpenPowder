@@ -160,7 +160,8 @@ public:
 	int GetParticleType(ByteString type) const;
 	inline bool IsHeatInsulator(const Particle &p) const; // in ElementClasses.h
 	bool IsSpecialHeatInsulator(const Particle &p) const;
-	float HeatCapacityOf(const Particle &p) const;
+	inline float HeatCapacityOf(const Particle &p) const; // in ElementClasses.h
+	float PipeHeatCapacity(const Particle &p) const;
 	float DestructibilityScore(int t) const;
 
 	bool IsElement(int type) const
