@@ -187,6 +187,7 @@ public:
 	void PlaceSave(ui::Point position);
 	void ClearSim();
 	void ReloadSim();
+	void ReloadOrClearSim();
 	void Vote(int direction);
 	void ChangeBrush();
 	void ShowConsole();

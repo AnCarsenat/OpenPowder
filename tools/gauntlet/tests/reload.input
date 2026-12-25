@@ -1,0 +1,15 @@
+wait 10
+move 27 414
+wait 3
+mdown 1
+mup 1
+wait 10
+key z ctrl
+wait 10
+key F5
+wait 10
+key z ctrl
+wait 10
+key R ctrl
+wait 10
+quit

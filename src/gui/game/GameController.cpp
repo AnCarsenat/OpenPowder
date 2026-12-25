@@ -1789,6 +1789,18 @@ void GameController::ReloadSim()
 	}
 }
 
+void GameController::ReloadOrClearSim()
+{
+	if (gameModel->GetSave() || gameModel->GetSaveFile())
+	{
+		ReloadSim();
+	}
+	else
+	{
+		ClearSim(); // it started empty
+	}
+}
+
 bool GameController::IsValidElement(int type)
 {
 	auto &sd = SimulationData::CRef();

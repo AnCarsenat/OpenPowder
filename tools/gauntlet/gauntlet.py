@@ -206,8 +206,17 @@ class Gauntlet:
         """unzoomed picture is that of the official game"""
         # Glowing elements flicker, and on a busy computer one of the games can be some frames ahead. So there
         # are several pictures in a row of each view, and one of them has to be exactly one of the official game.
+        def picture(path):
+            data = bytearray(path.read_bytes())
+            header = b"P6 629 424 255\n"
+            if not data.startswith(header):
+                raise Failed(f"{path} does not have the expected size")
+            for y in range(408, 423): # the reload button is not greyed out here
+                start = len(header) + (y * 629 + 19) * 3
+                data[start:start + 17 * 3] = bytes(17 * 3)
+            return bytes(data)
         def pictures(folder, view):
-            found = {path.read_bytes() for path in folder.glob(f"{view}-*.ppm")}
+            found = {picture(path) for path in folder.glob(f"{view}-*.ppm")}
             if not found:
                 raise Failed(f"there are no pictures {view} in {folder}")
             return found
@@ -220,7 +229,7 @@ class Gauntlet:
         raise Failed(f"compare {', '.join(sorted(different))} in {a} and {b}")
 
     def check_shortcuts(self):
-        """default shortcuts do what they do in the official game"""
+        """default shortcuts do what they do in the official game, except for reloading"""
         (a, _), (b, _) = self.pair("shortcuts", "shortcuts.lua", script=(TESTS / "shortcuts.input").read_text())
         keep = re.compile(r"^(press|zoom=|grav=)")
         self.same("shortcuts", [l for l in a if keep.match(l)], [l for l in b if keep.match(l)])
@@ -250,6 +259,10 @@ class Gauntlet:
         out, _ = self.run("memory-limit", self.game, "memory_limit.lua", prefs={"Simulation": {"WorldMemoryLimit": 100}})
         if "limit 1020x640 1020x640 parts=1" not in out:
             raise Failed(f"a world that needs too much memory should be refused and leave everything as it is: {out[-3:]}")
+
+    def check_reload(self):
+        """reloading a simulation that started empty clears it"""
+        self.expect("reload", "parts=")
 
     def check_fixes(self):
         """bugs of the official game that are fixed here"""
@@ -342,7 +355,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow fixes physics_fixes saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels shortcuts azerty zoom grow reload fixes physics_fixes saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()
