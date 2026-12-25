@@ -839,7 +839,33 @@ void Renderer::render_parts()
 						}
 					}
 				}
-				if(pixel_mode & PMODE_BLUR)
+				if ((pixel_mode & PMODE_BLUR) && GetClipRect().Inset(3).Contains({ nx, ny }))
+				{
+					// The same as below. What is blended onto a pixel only depends on how far away it is.
+					auto colour = RGB(colr, colg, colb);
+					PixelBlend blend30(colour.WithAlpha(30));
+					PixelBlend blend20(colour.WithAlpha(20));
+					PixelBlend blend10(colour.WithAlpha(10));
+					auto stride = ptrdiff_t(video.Size().X);
+					auto *centre = &video[{ nx, ny }];
+					*centre = blend30(*centre);
+					// Goes around the particle, along all four sides at the same time.
+					auto around = [centre, stride](int distance, auto blend) {
+						for (int k = 0; k < distance; k++)
+						{
+							auto along = k + (distance - k) * stride;
+							auto across = (distance - k) - k * stride;
+							for (auto offset : { along, -along, across, -across })
+							{
+								centre[offset] = blend(PixelLanes::Unpack(centre[offset])).Pack();
+							}
+						}
+					};
+					around(1, [&blend30, &blend20](PixelLanes px) { return blend20(blend30(px)); });
+					around(2, [&blend20, &blend10](PixelLanes px) { return blend10(blend20(px)); });
+					around(3, blend20);
+				}
+				else if (pixel_mode & PMODE_BLUR)
 				{
 					for (x=-3; x<4; x++)
 					{

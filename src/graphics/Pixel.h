@@ -246,9 +246,14 @@ struct PixelBlend
 	{
 	}
 
+	constexpr PixelLanes operator ()(PixelLanes px) const
+	{
+		return PixelLanes{ px.lanes * keep + add }.Div255();
+	}
+
 	constexpr pixel operator ()(pixel px) const
 	{
-		return PixelLanes{ PixelLanes::Unpack(px).lanes * keep + add }.Div255().Pack();
+		return (*this)(PixelLanes::Unpack(px)).Pack();
 	}
 };
 
