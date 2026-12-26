@@ -355,10 +355,30 @@ Vec2<int> RasterDrawMethods<Derived>::BlendText(Vec2<int> orig_pos, String const
 template<typename Derived>
 Vec2<int> RasterDrawMethods<Derived>::BlendTextOutline(Vec2<int> pos, String const &str, RGBA colour)
 {
-	BlendText(pos + Vec2(-1, -1), str, 0x000000_rgb .WithAlpha(0x78));
-	BlendText(pos + Vec2(-1, +1), str, 0x000000_rgb .WithAlpha(0x78));
-	BlendText(pos + Vec2(+1, -1), str, 0x000000_rgb .WithAlpha(0x78));
-	BlendText(pos + Vec2(+1, +1), str, 0x000000_rgb .WithAlpha(0x78));
+	// The outline is black everywhere, whatever colours there are in the text.
+	StringBuilder sb;
+	for (size_t i = 0; i < str.length(); i++)
+	{
+		switch (str[i])
+		{
+		case '\x0F': i += 3; break;
+		case '\x0E': break;
+		case '\x01': break;
+		case '\b':
+			i++;
+			if (i < str.length() && str[i] == 'U')
+			{
+				sb << "\bU";
+			}
+			break;
+		default: sb << str[i]; break;
+		}
+	}
+	auto outline = sb.Build();
+	BlendText(pos + Vec2(-1, -1), outline, 0x000000_rgb .WithAlpha(0x78));
+	BlendText(pos + Vec2(-1, +1), outline, 0x000000_rgb .WithAlpha(0x78));
+	BlendText(pos + Vec2(+1, -1), outline, 0x000000_rgb .WithAlpha(0x78));
+	BlendText(pos + Vec2(+1, +1), outline, 0x000000_rgb .WithAlpha(0x78));
 
 	return BlendText(pos, str, colour);
 }
