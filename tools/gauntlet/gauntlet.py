@@ -275,6 +275,10 @@ class Gauntlet:
         """Ctrl+Alt+click chooses what replace and delete modes act on, dragging still draws a square"""
         self.expect("replace", "selected=")
 
+    def check_move(self):
+        """the move tool carries powders and liquids, not solids, and not through walls"""
+        self.expect("move", "gold=")
+
     def check_prop(self):
         """typing the name of the property into the window of the property tool"""
         self.expect("prop", "prop ")
@@ -444,7 +448,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels effects shortcuts azerty zoom grow reload replace prop mods mod_shortcuts mod_data window_parts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels effects shortcuts azerty zoom grow reload replace move prop mods mod_shortcuts mod_data window_parts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

@@ -3,6 +3,7 @@
 #include "Brush.h"
 #include "Camera.h"
 #include "tool/DecorationTool.h"
+#include "tool/MoveTool.h"
 #include "tool/PropertyTool.h"
 #include "Favorite.h"
 #include "Format.h"
@@ -2392,6 +2393,11 @@ void GameView::UpdateDrawMode()
 		drawMode = DrawPoints;
 	// TODO: have tools decide on draw mode
 	if (c->GetLastTool() && c->GetLastTool()->Identifier == "DEFAULT_UI_SAMPLE")
+	{
+		drawMode = DrawPoints;
+	}
+	// Ctrl+Alt+click is left alone, see replaceSamplePoint.
+	if (c->GetLastTool() && c->GetLastTool()->Identifier == MoveTool::identifier && !(ctrlBehaviour && altBehaviour && !shiftBehaviour))
 	{
 		drawMode = DrawPoints;
 	}
