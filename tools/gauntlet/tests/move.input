@@ -1,0 +1,33 @@
+wait 10
+key E
+wait 20
+text move
+wait 10
+key Return
+wait 20
+move 100 100
+wait 3
+mdown 1
+wait 3
+move 97 40
+wait 5
+move 200 200
+wait 5
+mup 1
+wait 5
+move 230 230
+wait 5
+move 200 200
+wait 3
+mdown 1
+move 400 200
+wait 5
+move 250 200
+wait 5
+move 400 200
+wait 5
+mup 1
+wait 5
+key z ctrl
+wait 5
+quit

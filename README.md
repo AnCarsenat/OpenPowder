@@ -118,6 +118,9 @@ These are the defaults, they can be changed under Key bindings in the settings.
 | Shift + Cursor drag     | Line                                                            |
 | Middle click            | Sample element                                                  |
 | Alt + Click             | Sample element                                                  |
+| Ctrl + Alt + Click      | Choose what replace mode and specific delete act on             |
+| ; / Insert              | Replace mode, draws only over the chosen element                |
+| Delete                  | Specific delete, deletes only the chosen element                |
 | Alt + Mouse scroll      | Change brush size                                               |
 | Ctrl + Mouse scroll     | Change vertical brush size                                      |
 | Shift + Mouse scroll    | Change horizontal brush size                                    |

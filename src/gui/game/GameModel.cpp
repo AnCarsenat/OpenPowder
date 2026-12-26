@@ -36,6 +36,7 @@
 #include "gui/game/tool/GOLTool.h"
 #include "gui/game/tool/PropertyTool.h"
 #include "gui/game/tool/SampleTool.h"
+#include "gui/game/tool/MoveTool.h"
 #include "gui/game/tool/SignTool.h"
 #include "gui/game/tool/WallTool.h"
 #include "gui/interface/Engine.h"
@@ -1989,6 +1990,7 @@ void GameModel::InitTools()
 	AllocTool(std::make_unique<PropertyTool>(*this));
 	AllocTool(std::make_unique<SignTool>(*this));
 	AllocTool(std::make_unique<SampleTool>(*this));
+	AllocTool(std::make_unique<MoveTool>());
 	AllocTool(std::make_unique<GOLTool>(*this));
 	LoadCustomGol();
 
