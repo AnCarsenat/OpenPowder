@@ -204,6 +204,10 @@ void Button::OnMouseEnter(int x, int y)
 
 void Button::OnMouseHover(int x, int y)
 {
+	if (toolTipCallback)
+	{
+		toolTip = toolTipCallback();
+	}
 	if(Enabled && toolTip.length()>0 && GetParentWindow())
 	{
 		GetParentWindow()->ToolTip(Position, toolTip);
