@@ -1,6 +1,5 @@
--- See move.input. Sand, water and gold under one brush, and a wall further down on the right. Prints where each of them is.
+-- See move.input, where the tool is found by its name, which is also that of a kind of LIFE. Sand, water and gold under one brush, and a wall further down on the right. Prints where each of them is.
 sim.paused(true)
-tpt.selectedl = "DEFAULT_UI_MOVE"
 tpt.brushx, tpt.brushy = 15, 15
 local names = { [elem.DEFAULT_PT_SAND] = "sand", [elem.DEFAULT_PT_WATR] = "water", [elem.DEFAULT_PT_GOLD] = "gold", [elem.DEFAULT_PT_DUST] = "dust" }
 for y = 95, 105 do
@@ -28,7 +27,7 @@ evt.register(evt.tick, function()
 	for _, name in ipairs({ "gold", "sand", "water", "dust" }) do
 		table.insert(line, string.format("%s=%d [%s]", name, count[name] or 0, table.concat(box[name] or {}, ",")))
 	end
-	line = table.concat(line, " ")
+	line = tpt.selectedl .. " " .. table.concat(line, " ")
 	if line ~= last then
 		io.stdout:write(line, "\n")
 		io.stdout:flush()

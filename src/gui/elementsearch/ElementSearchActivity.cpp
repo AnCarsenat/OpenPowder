@@ -76,10 +76,11 @@ void ElementSearchActivity::searchTools(String query)
 		int toolIndex; // relevance by position of tool in tools vector
 		int haystackOrigin; // relevance by origin of haystack
 		int needlePosition; // relevance by position of needle in haystack
+		bool afterOthers = false; // that are just as relevant
 
 		bool operator <(Match const &other) const
 		{
-			return std::tie(haystackOrigin, needlePosition, toolIndex) < std::tie(other.haystackOrigin, other.needlePosition, other.toolIndex);
+			return std::tie(haystackOrigin, needlePosition, afterOthers, toolIndex) < std::tie(other.haystackOrigin, other.needlePosition, other.afterOthers, other.toolIndex);
 		}
 	};
 
@@ -96,10 +97,10 @@ void ElementSearchActivity::searchTools(String query)
 		}
 	};
 
-	auto pushIfMatches = [ &queryLower, &push ](String infoLower, int toolIndex, int haystackRelevance) {
+	auto pushIfMatches = [ &queryLower, &push ](String infoLower, int toolIndex, int haystackRelevance, bool afterOthers = false) {
 		if (infoLower == queryLower)
 		{
-			push(Match{ toolIndex, haystackRelevance, 0 });
+			push(Match{ toolIndex, haystackRelevance, 0, afterOthers });
 		}
 		if (infoLower.BeginsWith(queryLower))
 		{
@@ -122,7 +123,10 @@ void ElementSearchActivity::searchTools(String query)
 
 	for (int toolIndex = 0; toolIndex < (int)tools.size(); ++toolIndex)
 	{
-		pushIfMatches(tools[toolIndex]->Name.ToLower(), toolIndex, 0);
+		auto nameLower = tools[toolIndex]->Name.ToLower();
+		// Some kinds of LIFE are called the same as something else, such as MOVE. Those come after it.
+		auto isLife = tools[toolIndex]->MenuSection == SC_LIFE;
+		pushIfMatches(nameLower, toolIndex, 0, isLife);
 		pushIfMatches(tools[toolIndex]->Description.ToLower(), toolIndex, 1);
 		auto it = menudescriptionLower.find(tools[toolIndex]);
 		if (it != menudescriptionLower.end())

@@ -277,7 +277,7 @@ class Gauntlet:
 
     def check_move(self):
         """the move tool carries powders and liquids, not solids, and not through walls"""
-        self.expect("move", "gold=")
+        self.expect("move", "DEFAULT_")
 
     def check_prop(self):
         """typing the name of the property into the window of the property tool"""
