@@ -1,0 +1,39 @@
+wait 10
+move 120 120
+mod ctrl alt
+wait 3
+mdown 1
+mup 1
+mod none
+wait 5
+key Insert
+move 140 110
+mdown 1
+move 160 110
+mup 1
+wait 10
+key Delete
+move 140 130
+mdown 1
+move 160 130
+mup 1
+wait 10
+key Delete
+move 300 300
+mod ctrl alt
+wait 3
+mdown 1
+mup 1
+wait 5
+move 300 200
+mdown 1
+move 309 209
+mup 1
+wait 5
+mod none
+move 180 120
+wait 3
+mdown 1
+mup 1
+wait 10
+quit

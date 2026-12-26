@@ -46,6 +46,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <iostream>
+#include <utility>
 #include <SDL.h>
 
 class SplitButton : public ui::Button
@@ -1172,6 +1173,7 @@ void GameView::OnMouseMove(int x, int y, int dx, int dy)
 void GameView::OnMouseDown(int x, int y, unsigned button)
 {
 	currentMouse = ui::Point(x, y);
+	replaceSamplePoint = std::nullopt;
 	if (button == SDL_BUTTON_MIDDLE)
 	{
 		// Moves the view if the mouse moves before the button is released, samples otherwise.
@@ -1229,6 +1231,10 @@ void GameView::OnMouseDown(int x, int y, unsigned button)
 			if (drawMode == DrawRect || drawMode == DrawLine)
 			{
 				drawPoint1 = c->PointTranslate(currentMouse);
+				if (drawMode == DrawRect && button == SDL_BUTTON_LEFT && ctrlBehaviour && altBehaviour)
+				{
+					replaceSamplePoint = currentMouse;
+				}
 			}
 			else if (drawMode == DrawPoints)
 			{
@@ -1285,6 +1291,17 @@ void GameView::OnMouseUp(int x, int y, unsigned button)
 	else if (isMouseDown)
 	{
 		isMouseDown = false;
+		// With Ctrl and Alt, dragging draws a square and clicking samples.
+		if (auto start = std::exchange(replaceSamplePoint, std::nullopt); start && selectMode == SelectNone)
+		{
+			auto moved = currentMouse - *start;
+			if (std::abs(moved.X) <= 1 && std::abs(moved.Y) <= 1)
+			{
+				c->SampleReplaced(c->PointTranslate(*start));
+				UpdateDrawMode();
+				return;
+			}
+		}
 		if (selectMode != SelectNone)
 		{
 			if (button == SDL_BUTTON_LEFT && selectPoint1 != noPoint && selectPoint2 != noPoint)
@@ -2843,10 +2860,8 @@ void GameView::OnDraw()
 			format::RenderTemperature(fpsInfo, rendererStats.hdispLimitMax, c->GetTemperatureScale());
 			fpsInfo << "]";
 		}
-		if (c->GetReplaceModeFlags()&REPLACE_MODE)
-			fpsInfo << " [REPLACE MODE]";
-		if (c->GetReplaceModeFlags()&SPECIFIC_DELETE)
-			fpsInfo << " [SPECIFIC DELETE]";
+		if (auto text = c->GetReplaceModeText(); text.length())
+			fpsInfo << " [" << text << "]";
 		if (rendererSettings->gridSize)
 			fpsInfo << " [GRID: " << rendererSettings->gridSize << "]";
 		if (rendererSettings->findingElement)

@@ -1,0 +1,11 @@
+selected=DEFAULT_PT_NONE left=DEFAULT_PT_DUST mode=0 gold=2500 diamond=2500 dust=0
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=0 gold=2500 diamond=2500 dust=0
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=1 gold=2500 diamond=2500 dust=0
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=1 gold=2463 diamond=2500 dust=37
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=1 gold=2415 diamond=2500 dust=85
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=2 gold=2415 diamond=2500 dust=85
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=2 gold=2378 diamond=2500 dust=85
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=2 gold=2330 diamond=2500 dust=85
+selected=DEFAULT_PT_GOLD left=DEFAULT_PT_DUST mode=0 gold=2330 diamond=2500 dust=85
+selected=DEFAULT_PT_NONE left=DEFAULT_PT_DUST mode=0 gold=2330 diamond=2500 dust=85
+selected=DEFAULT_PT_NONE left=DEFAULT_PT_DUST mode=0 gold=2330 diamond=2500 dust=185
