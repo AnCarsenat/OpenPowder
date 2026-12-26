@@ -162,6 +162,8 @@ public:
 	Tool *GetLastTool();
 	int GetReplaceModeFlags();
 	void SetReplaceModeFlags(int flags);
+	void SampleReplaced(ui::Point position); // chooses what replace and specific delete modes act on
+	String GetReplaceModeText(); // empty if neither mode is on
 	void SetActiveColourPreset(int preset);
 	void SetColour(ui::Colour colour);
 	void SetToolStrength(float value);

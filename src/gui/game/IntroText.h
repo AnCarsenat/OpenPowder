@@ -58,6 +58,7 @@ inline ByteString IntroText()
 	      "\n"
 	      "Use \boAlt+wheel\bg, or \bo'" << key(keyActionBrushShrink) << "'\bg and \bo'" << key(keyActionBrushGrow) << "'\bg, to change the tool size for particles. Press \bo" << key(keyActionBrushShape) << "\bg to change the brush shape.\n"
 	      "\boMiddle click\bg or \boAlt+click\bg to \"sample\" the particles.\n"
+	      "\boCtrl+Alt+click\bg a particle to choose what to replace. \bo'" << key(keyActionReplaceMode) << "'\bg only replaces it with what you draw, \bo'" << key(keyActionSpecificDelete) << "'\bg only deletes it.\n"
 	      "\bo" << key(keyActionCopy) << "\bg, \bo" << key(keyActionCut) << "\bg and \bo" << key(keyActionPaste) << "\bg are copy, cut and paste respectively.\n"
 	      "When pasting, use \bo'" << key(keyActionPasteRotate) << "'\bg to rotate, \bo" << key(keyActionPasteMirrorHorizontal) << "\bg and \bo" << key(keyActionPasteMirrorVertical) << "\bg to mirror horizontally or vertically.\n"
 	      "\boShift+drag\bg will create straight lines of particles. \boShift+Alt+drag\bg for horizontal, vertical and diagonal lines.\n"

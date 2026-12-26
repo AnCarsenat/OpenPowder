@@ -271,6 +271,10 @@ class Gauntlet:
         """reloading a simulation that started empty clears it"""
         self.expect("reload", "parts=")
 
+    def check_replace(self):
+        """Ctrl+Alt+click chooses what replace and delete modes act on, dragging still draws a square"""
+        self.expect("replace", "selected=")
+
     def check_prop(self):
         """typing the name of the property into the window of the property tool"""
         self.expect("prop", "prop ")
@@ -440,7 +444,7 @@ class Gauntlet:
 
     # --- the gauntlet itself
 
-    PARALLEL = "simulation gravity pixels effects shortcuts azerty zoom grow reload prop mods mod_shortcuts mod_data window_parts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
+    PARALLEL = "simulation gravity pixels effects shortcuts azerty zoom grow reload replace prop mods mod_shortcuts mod_data window_parts script_buttons fixes physics_fixes stickman saves large_world resize tiles bounds".split()
 
     def step(self, name, function):
         start = time.time()

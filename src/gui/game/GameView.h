@@ -53,6 +53,7 @@ private:
 	bool zoomEnabled;
 	bool zoomCursorFixed;
 	bool panning = false; // dragging the view with the mouse
+	std::optional<ui::Point> replaceSamplePoint; // where the mouse was pressed with Ctrl and Alt
 	bool panMoved = false; // if not, it was only a click
 	ui::Point panPoint{ 0, 0 };
 	std::unique_ptr<Graphics> worldGraphics; // the part of the world that is visible, and what is around it

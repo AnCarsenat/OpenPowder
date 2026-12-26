@@ -1199,7 +1199,7 @@ void GameController::SetActiveTool(int toolSelection, Tool * tool)
 		toolSelection = 0;
 	gameModel->SetActiveTool(toolSelection, tool);
 	if (toolSelection == 3)
-		gameModel->GetSimulation()->replaceModeSelected = tool->ToolID;
+		gameModel->GetSimulation()->replaceModeSelected = TYP(tool->ToolID); // without the kind of LIFE
 	gameModel->SetLastTool(tool);
 	tool->Select(toolSelection);
 }
@@ -1220,6 +1220,51 @@ void GameController::SetLastTool(Tool * tool)
 Tool *GameController::GetLastTool()
 {
 	return gameModel->GetLastTool();
+}
+
+static String ReplacedName(int type)
+{
+	return type > 0 && type < PT_NUM ? SimulationData::CRef().elements[type].Name : String("anything");
+}
+
+void GameController::SampleReplaced(ui::Point position)
+{
+	auto *sim = gameModel->GetSimulation();
+	if (!sim->InBounds(position.X, position.Y))
+	{
+		return;
+	}
+	auto type = TYP(sim->photons[position.Y][position.X]);
+	if (!type)
+	{
+		type = TYP(sim->pmap[position.Y][position.X]);
+	}
+	// Where there is nothing, this is the eraser, which stands for all elements.
+	auto *tool = gameModel->GetToolFromIdentifier(SimulationData::CRef().elements[type].Identifier);
+	if (!tool)
+	{
+		return;
+	}
+	gameModel->SetActiveTool(3, tool);
+	sim->replaceModeSelected = type;
+	gameModel->SetInfoTip("Replace or delete: " + ReplacedName(type));
+}
+
+String GameController::GetReplaceModeText()
+{
+	auto *sim = gameModel->GetSimulation();
+	auto replaced = ReplacedName(sim->replaceModeSelected);
+	if (sim->replaceModeFlags & SPECIFIC_DELETE)
+	{
+		return "Delete " + replaced;
+	}
+	if (sim->replaceModeFlags & REPLACE_MODE)
+	{
+		auto *tool = gameModel->GetActiveTool(0);
+		// Walls and tools do the same as without this mode.
+		return "Replace " + replaced + (tool->Identifier.Contains("_PT_") ? " -> " + tool->Name : String());
+	}
+	return "";
 }
 
 int GameController::GetReplaceModeFlags()
