@@ -41,10 +41,13 @@ public:
 	void SetIcon(Icon icon);
 	inline String GetText() { return ButtonText; }
 	void SetToolTip(String newToolTip) { toolTip = newToolTip; }
+	// For texts that may be different each time, such as those with shortcuts in them.
+	void SetToolTipCallback(std::function<String ()> newToolTipCallback) { toolTipCallback = newToolTipCallback; }
 
 protected:
 	String ButtonText;
 	String toolTip;
+	std::function<String ()> toolTipCallback;
 	String buttonDisplayText;
 
 	bool isButtonDown, isAltButtonDown, state, isMouseInside, isTogglable, toggle;

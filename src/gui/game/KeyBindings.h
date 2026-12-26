@@ -163,4 +163,7 @@ public:
 
 	// The first chord bound to the action, for use in help texts.
 	String Name(KeyAction action) const;
+
+	// The text with the name of the shortcut after it, if there is one. For tooltips.
+	String Describe(String text, KeyAction action) const;
 };

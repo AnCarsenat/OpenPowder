@@ -1,5 +1,7 @@
 #pragma once
 #include "common/String.h"
+#include "KeyBindings.h"
+#include <optional>
 #include <vector>
 
 class GameModel;
@@ -24,11 +26,13 @@ protected:
 	Type type;
 	String icon;
 	String description;
-	QuickOption(String icon, String description, GameModel * m, Type type) :
+	std::optional<KeyAction> shortcut; // does the same
+	QuickOption(String icon, String description, GameModel * m, Type type, std::optional<KeyAction> shortcut = std::nullopt) :
 		m(m),
 		type(type),
 		icon(icon),
-		description(description)
+		description(description),
+		shortcut(shortcut)
 	{
 
 	}
@@ -58,7 +62,7 @@ public:
 
 	String GetIcon() { return icon; }
 	void SetIcon(String icon) { this->icon = icon; }
-	String GetDescription() { return description; }
+	String GetDescription() { return shortcut ? KeyBindings::Ref().Describe(description, *shortcut) : description; }
 	void SetDescription(String description) { this->description = description; }
 	void Perform()
 	{

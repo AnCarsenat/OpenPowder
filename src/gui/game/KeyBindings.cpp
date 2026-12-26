@@ -378,3 +378,8 @@ String KeyBindings::Name(KeyAction action) const
 	}
 	return ChordName(action, chords[0]);
 }
+
+String KeyBindings::Describe(String text, KeyAction action) const
+{
+	return Get(action).empty() ? text : text + " \bg(" + Name(action) + ")";
+}

@@ -244,6 +244,7 @@ GameView::GameView():
 
 	reloadButton = new ui::Button(ui::Point(currentX, Size.Y-16), ui::Point(17, 15), "", "Reload the simulation");
 	reloadButton->SetIcon(IconReload);
+	reloadButton->SetToolTipCallback([] { return KeyBindings::Ref().Describe("Reload the simulation", keyActionReloadSimulation); });
 	reloadButton->Appearance.Margin.Left+=2;
 	currentX+=18;
 	reloadButton->SetActionCallback({ [this] { c->ReloadOrClearSim(); }, [this] { c->OpenSavePreview(); } });
@@ -323,11 +324,13 @@ GameView::GameView():
 	pauseButton = new ui::Button(ui::Point(Size.X-16, Size.Y-16), ui::Point(15, 15), "", "Pause/Resume the simulation");  //Pause
 	pauseButton->SetIcon(IconPause);
 	pauseButton->SetTogglable(true);
+	pauseButton->SetToolTipCallback([] { return KeyBindings::Ref().Describe("Pause/Resume the simulation", keyActionPause); });
 	pauseButton->SetActionCallback({ [this] { c->SetPaused(pauseButton->GetToggleState()); } });
 	AddComponent(pauseButton);
 
 	ui::Button * tempButton = new ui::Button(ui::Point(WINDOWW-16, WINDOWH-32), ui::Point(15, 15), 0xE065, "Search for elements");
 	tempButton->Appearance.Margin = ui::Border(0, 2, 3, 2);
+	tempButton->SetToolTipCallback([] { return KeyBindings::Ref().Describe("Search for elements", keyActionElementSearch); });
 	tempButton->SetActionCallback({ [this] { c->OpenElementSearch(); } });
 	AddComponent(tempButton);
 
@@ -385,6 +388,7 @@ void GameView::NotifyQuickOptionsChanged(GameModel * sender)
 	{
 		ui::Button * tempButton = new ui::Button(ui::Point(WINDOWW-16, currentY), ui::Point(15, 15), option->GetIcon(), option->GetDescription());
 		//tempButton->Appearance.Margin = ui::Border(0, 2, 3, 2);
+		tempButton->SetToolTipCallback([option] { return option->GetDescription(); });
 		tempButton->SetTogglable(true);
 		tempButton->SetActionCallback({ [option] {
 			option->Perform();
