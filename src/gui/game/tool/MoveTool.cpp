@@ -8,6 +8,9 @@
 #include <cmath>
 #include <cstdlib>
 
+// Held ones that are further than this from where they were left are not the same anymore.
+constexpr auto maxDrift = 20;
+
 static Vec2<int> PartPosition(const Particle &part)
 {
 	return { int(part.x + 0.5f), int(part.y + 0.5f) };
@@ -55,7 +58,6 @@ void MoveTool::MoveTo(Simulation *sim, ui::Point position)
 {
 	// Some may be gone or have become something else since the last time, or their place in the list
 	// may have been given to something else.
-	constexpr auto maxDrift = 20;
 	std::erase_if(grabbed, [sim](auto &item) {
 		auto &part = sim->parts[item.id];
 		auto drift = PartPosition(part) - item.position;
